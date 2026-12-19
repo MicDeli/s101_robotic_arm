@@ -1,0 +1,286 @@
+{
+  "version": 1,
+  "joint_names": [
+    "shoulder_pan",
+    "shoulder_lift",
+    "elbow_flex",
+    "wrist_flex",
+    "wrist_roll"
+  ],
+  "compliance_rad_Nm": [
+    0.0,
+    0.048039228118180954,
+    0.038247081506112245,
+    0.028863504278784178,
+    0.0
+  ],
+  "coulomb_rad": [
+    0.0018572116457816537,
+    0.007184990679607846,
+    0.008991706447351826,
+    0.004941930355647494,
+    0.0
+  ],
+  "viscous_s": [
+    0.02081224931899397,
+    0.10613065152990901,
+    0.14352480688266955,
+    0.029091135755842296,
+    0.0
+  ],
+  "velocity_transition": 0.003,
+  "max_offset_rad": 0.03490658503988659,
+  "binding": {
+    "robot_id": "miqi_bot",
+    "zero_deg": [
+      -3.6923,
+      -3.7363,
+      5.4945,
+      4.2637,
+      0.8352
+    ],
+    "sign": [
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "servo_settings": {
+      "P_Coefficient": {
+        "shoulder_pan": 32,
+        "shoulder_lift": 32,
+        "elbow_flex": 32,
+        "wrist_flex": 32,
+        "wrist_roll": 32
+      },
+      "I_Coefficient": {
+        "shoulder_pan": 0,
+        "shoulder_lift": 0,
+        "elbow_flex": 0,
+        "wrist_flex": 0,
+        "wrist_roll": 0
+      },
+      "D_Coefficient": {
+        "shoulder_pan": 32,
+        "shoulder_lift": 32,
+        "elbow_flex": 32,
+        "wrist_flex": 32,
+        "wrist_roll": 32
+      },
+      "CW_Dead_Zone": {
+        "shoulder_pan": 1,
+        "shoulder_lift": 1,
+        "elbow_flex": 1,
+        "wrist_flex": 1,
+        "wrist_roll": 1
+      },
+      "CCW_Dead_Zone": {
+        "shoulder_pan": 1,
+        "shoulder_lift": 1,
+        "elbow_flex": 1,
+        "wrist_flex": 1,
+        "wrist_roll": 1
+      }
+    }
+  },
+  "evidence": {
+    "training": {
+      "shoulder_pan": {
+        "enabled": true,
+        "samples": 533,
+        "observed_rms_deg": 0.14197825128254965,
+        "residual_rms_deg": 0.062226762196706226
+      },
+      "shoulder_lift": {
+        "enabled": true,
+        "samples": 546,
+        "observed_rms_deg": 0.7428750171457952,
+        "residual_rms_deg": 0.1739579882481119
+      },
+      "elbow_flex": {
+        "enabled": true,
+        "samples": 455,
+        "observed_rms_deg": 1.090409785325847,
+        "residual_rms_deg": 0.2474197915886127
+      },
+      "wrist_flex": {
+        "enabled": true,
+        "samples": 573,
+        "observed_rms_deg": 0.3579819437803785,
+        "residual_rms_deg": 0.08943639140698487
+      },
+      "wrist_roll": {
+        "enabled": false,
+        "reason": "Insufficient motion in both directions"
+      }
+    },
+    "validation": {
+      "physical_20261204_065957_360981_up_100mm.csv": {
+        "shoulder_lift": {
+          "samples": 161,
+          "observed_rms_deg": 1.197622421036475,
+          "residual_rms_deg": 0.17063811427002198
+        },
+        "elbow_flex": {
+          "samples": 157,
+          "observed_rms_deg": 1.4468810939715557,
+          "residual_rms_deg": 0.2529047226243737
+        },
+        "wrist_flex": {
+          "samples": 116,
+          "observed_rms_deg": 0.24286205003262185,
+          "residual_rms_deg": 0.0915604125078048
+        }
+      },
+      "physical_20261204_065957_360981_return_start.csv": {
+        "shoulder_pan": {
+          "samples": 4,
+          "observed_rms_deg": 0.1399947520996624,
+          "residual_rms_deg": 0.04153826571440753
+        },
+        "shoulder_lift": {
+          "samples": 165,
+          "observed_rms_deg": 0.21393231154532913,
+          "residual_rms_deg": 0.1408286048299385
+        },
+        "elbow_flex": {
+          "samples": 152,
+          "observed_rms_deg": 0.3039125165525869,
+          "residual_rms_deg": 0.15175542071422898
+        },
+        "wrist_flex": {
+          "samples": 119,
+          "observed_rms_deg": 0.314356462287041,
+          "residual_rms_deg": 0.12334505954600358
+        }
+      },
+      "physical_20261204_070915_227619_continuous.csv": {
+        "shoulder_pan": {
+          "samples": 6,
+          "observed_rms_deg": 0.16317957356284923,
+          "residual_rms_deg": 0.1052168600707341
+        },
+        "shoulder_lift": {
+          "samples": 329,
+          "observed_rms_deg": 0.8320698428536311,
+          "residual_rms_deg": 0.14902218885920507
+        },
+        "elbow_flex": {
+          "samples": 298,
+          "observed_rms_deg": 1.121404976364464,
+          "residual_rms_deg": 0.18186612589981524
+        },
+        "wrist_flex": {
+          "samples": 233,
+          "observed_rms_deg": 0.28219072837468234,
+          "residual_rms_deg": 0.14473981768322638
+        }
+      },
+      "physical_20261204_071213_882744_continuous.csv": {
+        "shoulder_pan": {
+          "samples": 4,
+          "observed_rms_deg": 0.14078914376583107,
+          "residual_rms_deg": 0.07037183296313451
+        },
+        "shoulder_lift": {
+          "samples": 147,
+          "observed_rms_deg": 0.8416789684494078,
+          "residual_rms_deg": 0.1870910555047846
+        },
+        "elbow_flex": {
+          "samples": 140,
+          "observed_rms_deg": 1.0734017711755255,
+          "residual_rms_deg": 0.3261417494263796
+        },
+        "wrist_flex": {
+          "samples": 125,
+          "observed_rms_deg": 0.272853451200134,
+          "residual_rms_deg": 0.1427263822243474
+        }
+      },
+      "physical_20261204_071646_941160_continuous.csv": {
+        "shoulder_lift": {
+          "samples": 336,
+          "observed_rms_deg": 0.8415124397339614,
+          "residual_rms_deg": 0.1716776341179447
+        },
+        "elbow_flex": {
+          "samples": 284,
+          "observed_rms_deg": 1.0801727255615083,
+          "residual_rms_deg": 0.2546237242578604
+        },
+        "wrist_flex": {
+          "samples": 236,
+          "observed_rms_deg": 0.2775521774288429,
+          "residual_rms_deg": 0.13377575212019
+        },
+        "wrist_roll": {
+          "samples": 13,
+          "observed_rms_deg": 0.09672979374295268,
+          "residual_rms_deg": 0.09672979374295268
+        }
+      }
+    },
+    "training_files": {
+      "physical_20261204_065957_360981_left_60mm.csv": "c88b0ab3dbc8072e9e18ddeb93c449f32ec0302467895059b13762a0c2df21dc",
+      "physical_20261204_065957_360981_right_60mm.csv": "fd466b9c74787c74ff8ae732fb7b2d0c2c4be2cf46d25f7e8d9aca23bed95085",
+      "physical_20261204_065957_360981_center.csv": "dff8fff48f128cdf5588343fba7309d5e720c75e9681ca3ec250a4994e64eadc",
+      "physical_20261204_065957_360981_forward_50mm.csv": "1eac242763c9235275f0a33264e9e5ccb6eea861b65313fa219d4b6eb3846738",
+      "physical_20261204_065957_360981_back.csv": "54d6193a415736e9d4ebd9115476e04228105d8bd6699cdf9fcf9d775f316668"
+    },
+    "validation_files": {
+      "physical_20261204_065957_360981_up_100mm.csv": "fa429157204d98d46351dd50326fc6ff0379146f04e8567532fc34bc1d400df8",
+      "physical_20261204_065957_360981_return_start.csv": "292ba4123ce57eb6a627dcd77e658b8e368f8bbee45048e67390b7687c7f0a00",
+      "physical_20261204_070915_227619_continuous.csv": "4eeae20213eabdb3676a9d66a67ac297b7cb98c6f6ca52650ca4558809e02bd5",
+      "physical_20261204_071213_882744_continuous.csv": "5b8edce74ce9d16db120555d1ab68ab6b7c0e4a9123048e7424d74080105da02",
+      "physical_20261204_071646_941160_continuous.csv": "3bcf1d94f21669ef4ed8c111acb5523e2f933fd5b82d5067b4e5260042f5ac6e"
+    },
+    "physical_feedforward_tested": true,
+    "physical_validation_record": "results/data/physical_validation_20261204_161445_531340.json",
+    "payload": "Empty closed gripper; no additional payload identified",
+    "shoulder_refit": {
+      "training_files": [
+        "hardware_20261208_192429_642080.csv",
+        "hardware_20261208_192458_634555.csv",
+        "hardware_20261208_192513_809113.csv",
+        "hardware_20261208_192528_023302.csv",
+        "hardware_20261208_192550_546404.csv",
+        "hardware_20261208_192558_350094.csv",
+        "hardware_20261208_193131_149534.csv",
+        "hardware_20261208_193201_485834.csv",
+        "hardware_20261208_193220_950003.csv",
+        "hardware_20261208_193548_652659.csv",
+        "hardware_20261208_193651_355492.csv",
+        "hardware_20261208_193659_051864.csv"
+      ],
+      "held_out_rms_deg": {
+        "hardware_20261208_194137_690789.csv": 0.5276031995534445,
+        "hardware_20261208_194206_906970.csv": 1.007255003180938,
+        "hardware_20261208_194502_472689.csv": 1.0673350354797133,
+        "hardware_20261208_195747_168109.csv": 0.5298728889057782,
+        "hardware_20261208_195810_033539.csv": 0.9521464110096461,
+        "hardware_20261208_194521_382967.csv": 0.8023677348377861
+      },
+      "previous_coefficients": {
+        "compliance_rad_Nm": 0.03955204641433216,
+        "coulomb_rad": 0.00461225971999254,
+        "viscous_s": 0.12866908508208696
+      },
+      "trace_fit_coefficients": {
+        "compliance_rad_Nm": 0.05652640982202975,
+        "coulomb_rad": 0.009757721639223152,
+        "viscous_s": 0.08359221797773106
+      },
+      "trace_fit_weight": 0.5,
+      "hardware_check": {
+        "outbound_trace": "hardware_20261209_043444_041602.csv",
+        "home_trace": "hardware_20261209_043517_363536.csv",
+        "endpoint_mm": 0.623274562015467,
+        "peak_tracking_mm": 11.45365435143778,
+        "elapsed_s": 7.439487099880353
+      }
+    }
+  },
+  "shoulder_offset_rad": 0.07853981633974483
+}

@@ -1,0 +1,18 @@
+{
+  "joint_rms_error_rad": 0.018097036013493245,
+  "cartesian_rms_error_m": 0.005808668894762094,
+  "max_joint_error_rad": 0.06557421698079668,
+  "max_cartesian_error_m": 0.012902610317200637,
+  "execution_time_s": 14.304,
+  "planning_time_s": 1.5244123000011314,
+  "min_collision_clearance_m": 0.01772456355284034,
+  "min_joint_limit_margin_rad": 0.427914628527436,
+  "estimated_peak_torque_nm": 1.1195865821765927,
+  "peak_motor_current_ma": 800.0,
+  "position_holding_error_m": 0.0021465248276078593,
+  "mean_estimation_latency_ms": 0.2466443820157369,
+  "mean_comm_latency_ms": 0.5,
+  "replanning_events": 0,
+  "safety_interventions": 0,
+  "samples": 1789
+}

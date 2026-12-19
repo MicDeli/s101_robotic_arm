@@ -10,18 +10,14 @@ import matplotlib.pyplot as plt
 import mujoco
 import numpy as np
 
-from simulation.mujoco_demo import START_Q, SETTLE_TIME_S, TARGET_TOLERANCE_M
+from simulation.mujoco_demo import SETTLE_TIME_S, TARGET_TOLERANCE_M
 from simulation.validate_fk_mujoco import MujocoFK
+from src.figure_eight import HALF_HEIGHT_M, HALF_WIDTH_M, MAX_JOINT_STEP_RAD, PLAN_SAMPLES, TILT_RAD
+from src.motion_profiles import figure_eight, interpolate_joint_path
 from src.robot_control import plan_cartesian_waypoints
-from src.so101_model import JOINT_LIMITS, JOINT_NAMES
-from src.trajectory import figure_eight, interpolate_joint_path
+from src.so101_model import JOINT_LIMITS, JOINT_NAMES, START_Q
 
 DURATION_S = 8.0
-PLAN_SAMPLES = 241
-HALF_WIDTH_M = 0.030
-HALF_HEIGHT_M = 0.018
-TILT_RAD = np.deg2rad(30.0)
-MAX_JOINT_STEP_RAD = np.deg2rad(3.0)
 
 
 def main() -> None:

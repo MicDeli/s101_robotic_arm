@@ -4,11 +4,10 @@ import mujoco
 import numpy as np
 
 from simulation.validate_fk_mujoco import MujocoFK
+from src.motion_profiles import quintic_blend
 from src.robot_control import plan_cartesian_waypoints
-from src.so101_model import JOINT_NAMES
-from src.trajectory import quintic_blend
+from src.so101_model import JOINT_NAMES, START_Q
 
-START_Q = np.array([0.2, -0.4, 0.6, -0.3, 0.5])
 OFFSET_M = np.array([0.0, 0.0, 0.020])
 MOVE_TIME_S = 2.0
 SETTLE_TIME_S = 0.5

@@ -1,0 +1,28 @@
+{
+  "joint_rms_error_rad": 0.010741947047798578,
+  "cartesian_rms_error_m": 0.005701879622023367,
+  "max_joint_error_rad": 0.0459611788433556,
+  "max_cartesian_error_m": 0.015625256795792252,
+  "execution_time_s": 7.808716300001834,
+  "planning_time_s": 1.465186100016581,
+  "min_collision_clearance_m": 0.01772456355284034,
+  "min_joint_limit_margin_rad": 0.4035139806037926,
+  "estimated_peak_torque_nm": 1.1197395277447606,
+  "peak_motor_current_ma": 403.0,
+  "position_holding_error_m": 0.0050021912711238755,
+  "mean_estimation_latency_ms": 0.4723757450499467,
+  "mean_comm_latency_ms": 2.0823404934129965,
+  "replanning_events": 0,
+  "safety_interventions": 0,
+  "samples": 973,
+  "details": {
+    "port": "COM10",
+    "robot_id": "miqi_bot",
+    "loops": 1,
+    "duration_per_loop_s": 6.5,
+    "p_gain": 32,
+    "compensation_enabled": true,
+    "payload_kg": 0.0,
+    "safety_events": []
+  }
+}

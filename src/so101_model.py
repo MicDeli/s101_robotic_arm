@@ -20,6 +20,9 @@ import numpy as np
 JOINT_NAMES = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll")
 N_JOINTS = len(JOINT_NAMES)
 
+# Nominal working configuration [rad] used by demos, tests, and the figure eight.
+START_Q = np.array([0.2, -0.4, 0.6, -0.3, 0.5])
+
 # Joint position limits [rad] (lower, upper).
 JOINT_LIMITS = np.array(
     [

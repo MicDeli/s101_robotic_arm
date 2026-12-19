@@ -1,0 +1,52 @@
+{
+  "1_multi_target_modes_a_c": {
+    "passed": true,
+    "rms_errors_m": [
+      0.0005867815255498418,
+      0.0005680659971553166,
+      0.0007869250411036742,
+      0.0007574526073298564
+    ]
+  },
+  "2_obstacle_avoidance_rrt": {
+    "passed": true,
+    "min_clearance_mm": 17.72,
+    "planning_time_s": 5.205,
+    "figure": "results\\figures\\sim_rrt_obstacle_avoidance.png"
+  },
+  "3_joint_limit_boundaries": {
+    "passed": true,
+    "rejected_out_of_limits": true,
+    "min_margin_deg": 1.7
+  },
+  "4_near_singular_config": {
+    "passed": true,
+    "sigma_min_stretch": 0.0144,
+    "sigma_min_nominal": 0.0833
+  },
+  "5_payload_variations": {
+    "passed": true,
+    "tau_0kg_nm": 0.5386,
+    "tau_0_15kg_nm": 1.042,
+    "overload_2kg_rejected": true
+  },
+  "6_gravity_compensation": {
+    "passed": true,
+    "hold_error_no_comp_mm": 15.07,
+    "hold_error_with_comp_mm": 2.47
+  },
+  "7_tracking_disturbances": {
+    "passed": true,
+    "temporary_disturbance_recovered": true,
+    "persistent_disturbance_stopped": true
+  },
+  "8_motor_saturation": {
+    "passed": true,
+    "detected_motor_saturation": true
+  },
+  "9_safe_stop_and_recovery": {
+    "passed": true,
+    "torque_preserved_on_comm_loss": true,
+    "recovery_msg": "Recovered: safety lockout cleared."
+  }
+}

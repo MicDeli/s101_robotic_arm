@@ -34,3 +34,21 @@ def geometric_jacobian(q: np.ndarray) -> np.ndarray:
     J_pos = np.cross(axes, p_gripper - axis_points).T
     J_rot = axes.T
     return np.vstack((J_pos, J_rot))
+
+
+def min_singular_value(q: np.ndarray, *, position_only: bool = True) -> float:
+    """Return smallest singular value of the Jacobian (singularity proximity metric)."""
+    jac = geometric_jacobian(q)
+    if position_only:
+        jac = jac[:3]
+    svals = np.linalg.svd(jac, compute_uv=False)
+    return float(svals[-1])
+
+
+def manipulability(q: np.ndarray, *, position_only: bool = True) -> float:
+    """Return Yoshikawa manipulability index sqrt(det(J J^T))."""
+    jac = geometric_jacobian(q)
+    if position_only:
+        jac = jac[:3]
+    det_val = float(np.linalg.det(jac @ jac.T))
+    return float(np.sqrt(max(0.0, det_val)))
