@@ -89,3 +89,11 @@ tensorboard/
 
 # Common local configuration
 *.local
+
+# LaTeX auxiliary files
+*.aux
+*.out
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+*.toc

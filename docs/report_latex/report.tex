@@ -1,450 +1,287 @@
-\documentclass[11pt,a4paper]{article}
+\documentclass[10pt,a4paper]{article}
 
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
 \usepackage{lmodern}
-\usepackage[margin=2.5cm]{geometry}
+\usepackage[margin=1.85cm,top=1.75cm,bottom=1.85cm]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
 \usepackage{booktabs,array}
-\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[font=footnotesize,labelfont=bf,skip=4pt]{caption}
 \usepackage{xcolor}
-\usepackage{listings}
+\usepackage{titlesec}
 \usepackage{url}
 \usepackage[colorlinks=true,linkcolor=black,urlcolor=blue!50!black,citecolor=black]{hyperref}
 
-\newcommand{\code}[1]{\path{#1}}          % inline code / file names
-\newcommand{\vect}[1]{\mathbf{#1}}
-\renewcommand{\arraystretch}{1.12}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\renewcommand{\arraystretch}{1.08}
+\setlength{\emergencystretch}{2.5em}
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{0pt}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\intextsep}{7pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
 
-\lstset{
-  basicstyle=\ttfamily\small,
-  breaklines=true,
-  frame=single,
-  rulecolor=\color{black!30},
-  columns=fullflexible,
-  keepspaces=true
-}
+\titlespacing*{\section}{0pt}{8pt plus 2pt minus 1pt}{3pt}
+\titlespacing*{\subsection}{0pt}{6pt plus 1pt minus 1pt}{2pt}
 
-\setlength{\emergencystretch}{3em}
-
-\title{Technical Report}
+\title{\vspace{-1.0cm}\textbf{LeRobot SO-101: Kinematics, Inverse Kinematics, Supervisory Control, and Teach-and-Repeat Manipulation}}
 \author{
-	Palaniappan, Apurva \\ \small Team Member
-	\and 
-	Adrah, Michael \\ \small Team Member
-	\and 
-	Karmacharya, Harjit \\ \small Team Member
+  Palaniappan, Apurva \quad $\cdot$ \quad Adrah, Michael \quad $\cdot$ \quad Karmacharya, Harjit \\
+  \small Introduction to Robotic Manipulation --- Technical Report
 }
-\date{\today}
+\date{December 2026}
 
 \begin{document}
 \maketitle
+\vspace{-0.55cm}
 
-\section{Kinematic model}
+\begin{abstract}\noindent
+This report presents the modelling, inverse kinematics, supervisory control, motion planning, and Teach-and-Repeat manipulation stack developed for the 5-DoF LeRobot SO-101 follower arm driven by Feetech STS3215 smart serial servos. Using a Product-of-Exponentials (PoE) formulation derived directly from the official URDF, forward kinematics matches MuJoCo to $1.48\times10^{-8}$~m and the geometric Jacobian matches central finite differences to $2.44\times10^{-10}$. A damped least-squares (DLS) IK solver converges in 2--4 iterations across reachable position and pose targets while cleanly rejecting unreachable commands. Built around the STS3215 embedded position PID, the modular Python architecture adds rigid-body dynamics, bounded gravity/friction feedforward, 6-servo $\alpha$-$\beta$-$\gamma$ state estimation, 5D RRT* planning, full-robot capsule collision checking, jerk- and torque-bounded $C^2$ cubic-spline trajectories, and a floor-safe WebGL Teach-and-Repeat interface. Validation covers 43 automated tests, 9/9 MuJoCo system scenarios, 7/7 stepped hardware checks, and a continuous $180\times108$~mm tilted figure-eight achieving 5.81~mm RMS error in simulation and 5.70~mm RMS error on physical hardware (\code{COM10} / \code{miqi\_bot}).
+\end{abstract}
 
-\subsection{Robot and coordinate frames}
+\section{Kinematic Model and Forward Kinematics Validation}
 
-The SO-101 follower arm has five revolute joints that position and orient the tool, plus a gripper-jaw servo that does not move the tool frame. The kinematic chain therefore has $n=5$ joints and the tool pose is an element of $SE(3)$.
+The SO-101 follower arm comprises five revolute arm joints ($n=5$) positioning a tool frame in $SE(3)$, plus a gripper-jaw actuator (motor ID~6) that does not alter the tool frame. The base frame $\{0\}$ sits on the table plane at the centre of \code{base\_link} with $x$ forward, $y$ left, and $z$ up (right-handed). The end-effector frame $\{e\}$ is the URDF \code{gripper\_frame\_link} between the jaws, offset $7.9$~mm radially from the wrist-roll axis. At the ``new calibration'' zero configuration $q=0$ (the L-pose: upper arm vertical, forearm and gripper horizontal along $+x$), the shoulder-lift, elbow-flex, and wrist-flex axes are parallel along $+y$ and lie in a vertical plane offset $18.3$~mm in $-y$ from the pan axis because of the side-mounted shoulder servo; the wrist link returns the roll axis to $y=-0.2$~mm. Figure~\ref{fig:labelled} illustrates the CAD geometry, joints, and key dimensions.
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=\textwidth]{figures/so101_labeled_parts_dimensions.png}
-  \caption{The SO-101 rendered from the CAD meshes at $q=0$: labelled parts, joint numbers and axes, and key dimensions in mm (side view projections; the top view shows the lateral offsets).}
+  \includegraphics[width=0.90\textwidth]{figures/so101_labeled_parts_dimensions.png}
+  \caption{LeRobot SO-101 rendered from the official CAD meshes at $q=0$ showing labelled links, joint axes, lateral offsets (top view), and nominal dimensions in mm.}
   \label{fig:labelled}
 \end{figure}
 
-\paragraph{Frames.} Three kinds of frames are used:
-\begin{itemize}
-  \item \textbf{Base frame $\{0\}$}: origin at the origin of \code{base_link}, on the table plane at the centre of the base plate. $x$ points forward (towards the arm), $y$ to the left, $z$ up (right-handed).
-  \item \textbf{End-effector frame $\{e\}$}: the URDF frame \code{gripper_frame_link}, located at the tool point between the two jaws. At $q=0$ its $z$-axis points forward along the gripper (the approach direction), its $y$-axis points left, and its $x$-axis points down, tilted by $2.79^\circ$ (see Section~\ref{sec:poe}).
-  \item \textbf{Joint axes}: each joint $i$ rotates about a unit axis $w_i$ through a point $p_i$, both expressed in $\{0\}$ at the zero configuration. A positive joint angle is a right-hand rotation about $w_i$, the same sign convention as the URDF and the MuJoCo model, so joint values can be exchanged with MuJoCo without conversion.
-\end{itemize}
+\subsection{Product-of-Exponentials Formulation}
 
-\paragraph{Zero configuration.} $q=0$ is the ``new calibration'' zero of the official model: upper arm vertical, forearm horizontal pointing forward, gripper pointing forward (the ``L'' pose).
-
-\paragraph{Joints.} Table~\ref{tab:joints} lists the five joints with their axes at $q=0$ and their limits.
+Rather than Denavit--Hartenberg (DH) parameters—which require auxiliary offsets and a fixed tool transform to encode the $18.3$~mm lateral offset and the $2.79^\circ$ wrist-roll mounting tilt—the arm is modelled using the space-frame Product-of-Exponentials (PoE) representation~\cite{lynch}. Each revolute joint $i$ is parameterized by its screw axis $S_i=(w_i,v_i)$ in $\{0\}$ at $q=0$, where $|w_i|=1$ and $v_i=-w_i\times p_i$ for a point $p_i$ on the axis (Table~\ref{tab:joints}). Parameters are extracted automatically from \code{models/so101/so101\_new\_calib.urdf}~\cite{sorarm} by \code{tools/derive\_poe\_from\_urdf.py}, snapping angles within $10^{-4}$~rad of multiples of $\pi/2$ while preserving the real $\alpha=0.0486795$~rad ($2.79^\circ$) wrist-roll tilt.
 
 \begin{table}[htbp]
   \centering
-  \small
-  \setlength{\tabcolsep}{4pt}
-  \caption{Joint axes and limits of the SO-101 in the base frame at $q=0$ (source: official URDF).}
+  \footnotesize
+  \setlength{\tabcolsep}{5pt}
+  \caption{SO-101 space-frame screw axes $S_i=(w_i,v_i)$ and nominal URDF joint limits (source: \code{so101\_new\_calib.urdf}).}
   \label{tab:joints}
-  \begin{tabular}{@{}clllrr@{}}
+  \begin{tabular}{@{}clllc@{}}
     \toprule
-    $i$ & Joint (motor ID) & Axis $w_i$ at $q=0$ & Point $p_i$ on axis [m] & Limits [rad] & Limits [deg] \\
+    $i$ & Joint (ID) & Axis $w_i$ at $q=0$ & Linear part $v_i$ [m] & URDF limits [deg] \\
     \midrule
-    1 & shoulder\_pan (1)  & $(0,0,-1)$ & $(0.0388,\ 0,\ 0.0624)$       & $\pm 1.920$        & $\pm 110.0$ \\
-    2 & shoulder\_lift (2) & $(0,1,0)$  & $(0.0692,\ -0.0183,\ 0.1166)$ & $\pm 1.745$        & $\pm 100.0$ \\
-    3 & elbow\_flex (3)    & $(0,1,0)$  & $(0.0972,\ -0.0183,\ 0.2292)$ & $\pm 1.690$        & $\pm 96.8$  \\
-    4 & wrist\_flex (4)    & $(0,1,0)$  & $(0.2321,\ -0.0183,\ 0.2344)$ & $\pm 1.658$        & $\pm 95.0$  \\
-    5 & wrist\_roll (5)    & $(-1,0,0)$ & $(0.2932,\ -0.0002,\ 0.2344)$ & $-2.744\ldots 2.841$ & $-157.2\ldots 162.8$ \\
+    1 & \code{shoulder\_pan} (1)  & $(0,\,0,\,-1)$ & $(0,\ 0.0388353,\ 0)$ & $[-110.0,\ +110.0]$ \\
+    2 & \code{shoulder\_lift} (2) & $(0,\,1,\,0)$  & $(-0.1166000,\ 0,\ 0.0692345)$ & $[-100.0,\ +100.0]$ \\
+    3 & \code{elbow\_flex} (3)    & $(0,\,1,\,0)$  & $(-0.2291700,\ 0,\ 0.0972345)$ & $[-96.8,\ +96.8]$ \\
+    4 & \code{wrist\_flex} (4)    & $(0,\,1,\,0)$  & $(-0.2343700,\ 0,\ 0.2321345)$ & $[-95.0,\ +95.0]$ \\
+    5 & \code{wrist\_roll} (5)    & $(-1,\,0,\,0)$ & $(0,\ -0.2343700,\ -0.0001778)$ & $[-157.2,\ +162.8]$ \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-\paragraph{Out-of-plane offset.} The shoulder-lift, elbow and wrist-flex axes are parallel and lie in a vertical plane 18.3~mm to the $-y$ side of the pan axis, because the shoulder-lift motor is mounted on the side of the shoulder bracket. The wrist link returns the roll axis to $y=-0.2$~mm, i.e.\ back to the centreline. This offset is invisible in a side view, but it is part of the geometry.
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics[width=\textwidth]{figures/so101_kinematic_diagram.png}
-  \caption{Kinematic skeleton: (a) side view at $q=0$; (b) side view and (c) top view at $q=(0.5,-0.4,0.9,0.3,-1.2)$ rad. Frame triads: $x$ red, $y$ green, $z$ blue.}
-  \label{fig:skeleton}
-\end{figure}
-
-\subsection{Product-of-Exponentials representation}
-\label{sec:poe}
-
-The arm is modelled with the Product-of-Exponentials (PoE) formulation in the space (base) frame, not with Denavit--Hartenberg (DH) parameters. PoE needs only the axis of every joint and the home pose of the end-effector, and all of these can be read directly from the CAD-derived model. A DH table would need extra offset parameters and a fixed tool transform to capture the 18.3~mm out-of-plane offset and the $2.79^\circ$ wrist tilt, and its frame assignment would not match the URDF frames. The screw axes also give the space Jacobian needed for inverse kinematics in the next phase without further derivation.
-
-\paragraph{Screw axes.} Each revolute joint $i$ is described by the screw axis $S_i=(w_i,v_i)$, where $w_i$ is the unit rotation axis and $v_i=-w_i\times p_i$ is the linear part for a point $p_i$ on the axis, all in $\{0\}$ at $q=0$:
-
-\begin{table}[htbp]
-  \centering
-  \small
-  \caption{Screw axes $S_i=(w_i,v_i)$ of the SO-101 in the base frame.}
-  \label{tab:screw}
-  \begin{tabular}{@{}cllc@{}}
-    \toprule
-    $i$ & Joint & $w_i$ & $v_i$ [m] \\
-    \midrule
-    1 & shoulder\_pan  & $(0,0,-1)$ & $(0,\ 0.0388353,\ 0)$ \\
-    2 & shoulder\_lift & $(0,1,0)$  & $(-0.1166,\ 0,\ 0.0692345)$ \\
-    3 & elbow\_flex    & $(0,1,0)$  & $(-0.22917,\ 0,\ 0.0972345)$ \\
-    4 & wrist\_flex    & $(0,1,0)$  & $(-0.23437,\ 0,\ 0.2321345)$ \\
-    5 & wrist\_roll    & $(-1,0,0)$ & $(0,\ -0.23437,\ -0.0001778)$ \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-\paragraph{Home pose.} The pose of $\{e\}$ in $\{0\}$ at $q=0$ is
+Given the home pose $M$ of $\{e\}$ at $q=0$, the forward kinematics (\code{src/forward\_kinematics.py}) evaluates
 \begin{equation}
+  T_{0e}(q) = e^{[S_1]q_1}\,e^{[S_2]q_2}\,e^{[S_3]q_3}\,e^{[S_4]q_4}\,e^{[S_5]q_5}\,M, \qquad
   M = \begin{bmatrix}
     0 & 0 & 1 & 0.39136 \\
     \sin\alpha & \cos\alpha & 0 & -0.00001 \\
     -\cos\alpha & \sin\alpha & 0 & 0.22647 \\
     0 & 0 & 0 & 1
-  \end{bmatrix}, \qquad \alpha = 0.0486795\ \text{rad} = 2.79^\circ .
-\end{equation}
-The tilt $\alpha$ is the CAD mounting offset of the wrist-roll servo. It is a real feature of the model and is kept, not rounded away: ignoring it would shift the orientation of $\{e\}$ by $2.79^\circ$.
-
-\paragraph{How the parameters were obtained.} \code{tools/derive_poe_from_urdf.py} composes the fixed joint-to-joint transforms of the URDF at $q=0$, takes the $z$-axis of each joint frame as $w_i$ and its origin as $p_i$, and appends the fixed \code{gripper_frame_joint} transform to obtain $M$. The URDF stores angles with five digits (1.5708 instead of $\pi/2$), so any angle within $10^{-4}$ rad of a multiple of $\pi/2$ is snapped to it. Without this the axes would be tilted by about $10^{-5}$ rad. The only angle that is not a right angle, the 0.0486795~rad wrist-roll offset, is kept unchanged.
-
-\subsection{Forward kinematics derivation}\label{sec:fk}
-
-The end-effector pose for joint angles $q=(q_1,\ldots,q_5)$ is the product of five screw motions applied to the home pose:
-\begin{equation}
-  T_{0e}(q) = e^{[S_1]q_1}\, e^{[S_2]q_2}\, e^{[S_3]q_3}\, e^{[S_4]q_4}\, e^{[S_5]q_5}\, M .
+  \end{bmatrix},
   \label{eq:poe}
 \end{equation}
+using the closed-form Rodrigues formula with precomputed skew matrices $[w_i]$, $[w_i]^2$, and $v_i$ for fast evaluation:
+$R=I+\sin q\,[w]+(1-\cos q)[w]^2$ and $p=(Iq+(1-\cos q)[w]+(q-\sin q)[w]^2)v$.
+A vectorized helper \code{forward\_kinematics\_positions()} computes all joint-frame origins for collision checking and spline timing without unnecessary $4\times 4$ allocations.
 
-\paragraph{Why this product.} With every joint at zero the tool pose is $M$. Rotating the last joint (wrist roll) by $q_5$ moves the tool rigidly about the fixed axis $S_5$, giving $e^{[S_5]q_5}M$. Rotating joint 4 by $q_4$ then carries the tool and axis 5 together about $S_4$, which is still the axis as it was at $q=0$ because it is expressed in the fixed space frame. Repeating this from the distal joint to the proximal one yields the product above, with joint 1 acting last on everything (Lynch and Park, \emph{Modern Robotics}, ch.~4~\cite{lynch}).
+\subsection{Forward Kinematics Validation}
 
-\paragraph{Matrix exponential of a revolute joint.} For a screw axis with $|w|=1$ and angle $\theta$, Rodrigues' formula gives the closed form that is implemented, with $[w]$ the skew-symmetric matrix of $w$:
+Three independent checks validate the PoE model:
+\begin{enumerate}
+  \setlength{\itemsep}{1pt}
+  \item \textbf{Unit tests and analytic check (\code{tests/test\_fk.py}):} All 12 unit tests pass, confirming exact zero pose, $SO(3)$ orthogonality and $\det R=1$, unit/orthogonal screw axes, agreement with \code{scipy.linalg.expm} to $10^{-12}$, pure pan/lift/roll invariants, planar motion, and input validation. A closed-form planar reduction ($q_1=q_5=0$) matches Eq.~\eqref{eq:poe} to $1.7\times10^{-16}$~m across 200 random configurations.
+  \item \textbf{Independent MuJoCo comparison (\code{simulation/validate\_fk\_mujoco.py}):} MuJoCo's \code{gripperframe} site shares the origin of \code{gripper\_frame\_link} with a constant $-90^\circ$ rotation about the tool $y$-axis (constant to $10^{-14}$). After compensating this frame offset, 9 named poses (zero, single-joint, folded, mixed) agree within $1.01\times10^{-8}$~m and $4.22\times10^{-8}$~rad. Over 1,000 uniformly sampled configurations (seed~0), position error is max $1.48\times10^{-8}$~m (mean $7.95\times10^{-9}$~m, RMS $9.06\times10^{-9}$~m) and rotation error is max $6.66\times10^{-8}$~rad (mean $3.55\times10^{-8}$~rad, RMS $3.86\times10^{-8}$~rad), confirming floating-point/URDF-rounding agreement (Figure~\ref{fig:fkik}a).
+  \item \textbf{Physical arm measurement:} Hand measurements of link lengths on the real arm agree with CAD within $\le 4.6$~mm: pan-to-lift horizontal $35$~mm vs.\ CAD $30.4$~mm (consistent with the lateral offset $\sqrt{30.4^2+18.3^2}=35.5$~mm), pan-to-lift height $55$ vs.\ $54.2$~mm ($+0.8$~mm), upper arm $114.0$ vs.\ $116.0$~mm ($-2.0$~mm), forearm $139.0$ vs.\ $135.0$~mm ($+4.0$~mm), wrist $64$ vs.\ $63.7$~mm ($+0.3$~mm), and roll-to-tool $99$ vs.\ $98.4$~mm ($+0.6$~mm). The CAD values are retained as the nominal model.
+\end{enumerate}
+
+\section{Inverse Kinematics and Manipulator Jacobian}
+
+\subsection{Geometric Point Jacobian}
+
+Differentiating Eq.~\eqref{eq:poe} yields the $6\times 5$ geometric (point) Jacobian (\code{src/jacobian.py}), mapping joint rates $\dot{q}$ to tool linear and angular velocities $[\dot{p}_e^{\mathsf{T}},\,\omega_e^{\mathsf{T}}]^{\mathsf{T}} = J(q)\dot{q}$ in $\{0\}$. Each column $i$ is computed directly by propagating $w_i$ and $p_i$ through the prefix PoE product:
 \begin{equation}
-  \begin{aligned}
-    e^{[S]\theta} &= \begin{bmatrix} R & p \\ 0 & 1 \end{bmatrix}, \\
-    R &= I + \sin\theta\,[w] + (1-\cos\theta)\,[w]^2, \\
-    p &= \bigl(I\theta + (1-\cos\theta)[w] + (\theta-\sin\theta)[w]^2\bigr)\, v .
-  \end{aligned}
+  J_i(q) = \begin{bmatrix} w_i(q)\times\bigl(p_e(q)-p_i(q)\bigr) \\ w_i(q) \end{bmatrix}, \qquad
+  w_i(q)=R_{0,i-1}(q)w_i,\quad p_i(q)=R_{0,i-1}(q)p_i+o_{0,i-1}(q).
 \end{equation}
-The tool position is $p_e(q)=T_{0e}[0{:}3,3]$ and its orientation is $R_e(q)=T_{0e}[0{:}3,0{:}3]\in SO(3)$.
+Across 500 random configurations (seed~0), \code{validate\_jacobian\_fd.py} confirms agreement with central finite differences ($h=10^{-6}$~rad) to a maximum absolute difference of $2.44\times10^{-10}$ (position block $1.36\times10^{-10}$, angular block $2.44\times10^{-10}$, mean per-configuration max $1.13\times10^{-10}$), matching $O(h^2)$ truncation error.
 
-\paragraph{Planar reduction as an analytic check.} With pan $=$ roll $=0$, joints 2--4 are parallel $y$-axes and the tool stays in the $x$--$z$ plane at constant $y$. Nesting the three rotations about the points $P_1,P_2,P_3$ on the axes gives, with $R_y(\theta)$ the rotation about $+y$ and the link vectors expressed at $q=0$:
+\subsection{Damped Least-Squares Inverse Kinematics}
+
+\code{src/inverse\_kinematics.py} solves either a 3D position target $p^\ast\in\mathbb{R}^3$ (orientation free) or a 6D pose target $T^\ast\in SE(3)$ using Levenberg--Marquardt damped least squares (DLS)~\cite{buss}:
 \begin{equation}
-  p_{xz} = P_1 + R_y(q_2)\Bigl[\ell_1 + R_y(q_3)\bigl[\ell_2 + R_y(q_4)\,\ell_3\bigr]\Bigr],
+  e(q) = \begin{bmatrix} p^\ast - p_e(q) \\ \alpha\,\mathrm{Log}\!\bigl(R^\ast R_e(q)^{\mathsf{T}}\bigr) \end{bmatrix}, \qquad
+  \Delta q = J^{\mathsf{T}}\!\bigl(JJ^{\mathsf{T}}+\lambda^2 I\bigr)^{-1} e(q),
 \end{equation}
-\begin{equation*}
-  \ell_1 = \begin{bmatrix}0.0280\\0.1126\end{bmatrix},\quad
-  \ell_2 = \begin{bmatrix}0.1349\\0.0052\end{bmatrix},\quad
-  \ell_3 = \begin{bmatrix}0.1592\\-0.0079\end{bmatrix}\ \text{m}.
-\end{equation*}
-The tool pitch is the sum $q_2+q_3+q_4$ applied to the home orientation. This closed form agrees with the PoE product to $1.7\times10^{-16}$~m over 200 random planar configurations, which checks the screw axes of joints 2--4 and the home pose independently of the exponential code.
-
-\paragraph{Worked example.} For $q=(0.5,-0.4,0.9,0.3,-1.2)$ rad the product gives
-\begin{equation}
-  p_e = \begin{bmatrix}0.2549\\-0.1098\\0.0550\end{bmatrix}\ \text{m}, \qquad
-  R_e = \begin{bmatrix}
-    0.2555 & 0.7489 & 0.6114\\
-    0.9413 & -0.0484 & -0.3340\\
-    -0.2206 & 0.6609 & -0.7174
-  \end{bmatrix}.
-\end{equation}
-MuJoCo returns the same position to within $4.5\times10^{-9}$~m. A sign check: a pure pan of $+45^\circ$ moves the tool from $(0.3914,\,0,\,0.2265)$ to $(0.2881,\,-0.2493,\,0.2265)$, i.e.\ clockwise seen from above, as expected for the axis $w_1=(0,0,-1)$.
-
-\paragraph{Link to the Jacobian.} The same screw axes give the space Jacobian column by column, $J_i(q)=\mathrm{Ad}\bigl(e^{[S_1]q_1}\cdots e^{[S_{i-1}]q_{i-1}}\bigr)\,S_i$, which is what the inverse-kinematics phase will use.
-
-\subsection{Implementation}
-
-The forward kinematics is implemented in Python (NumPy) as a small package; the model constants are kept separate from the algorithm so that a calibrated parameter set could replace them without touching the code.
+with damping $\lambda=0.01$, orientation weight $\alpha=0.2$ (applied identically to $e_{\text{rot}}$ and the lower three rows of $J$), step norm cap $\|\Delta q\|\le 0.2$~rad, and joint-limit clipping at each iteration. Because the arm has five DoF, arbitrary 6D poses are solved in the least-squares sense. Convergence requires $\|e_{\text{pos}}\|\le 10^{-4}$~m and (for pose mode) $\|e_{\text{rot}}\|\le 10^{-3}$~rad within 200 iterations. Table~\ref{tab:ik} and Figure~\ref{fig:fkik}b summarize MuJoCo validation across five reachable configurations (A--E, seeded with offset $q_0=q^\ast+(0.1,-0.2,0.3,-0.1,0.2)$~rad) and one unreachable target U~$=(0.5,0,0)$~m lying $3.6$~cm beyond reach.
 
 \begin{table}[htbp]
   \centering
-  \small
-  \caption{Files of the Phase~1 implementation.}
-  \label{tab:files}
-  \begin{tabular}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}
+  \footnotesize
+  \setlength{\tabcolsep}{6pt}
+  \caption{DLS inverse kinematics validated against MuJoCo (\code{simulation/validate\_ik\_mujoco.py}). Tolerances: $10^{-4}$~m, $10^{-3}$~rad.}
+  \label{tab:ik}
+  \begin{tabular}{@{}clccrcclccr@{}}
     \toprule
-    File & Content \\
+    Case & Mode & It. & Pos. err [m] & Rot. err [rad] & & Case & Mode & It. & Pos. err [m] & Rot. err [rad] \\
     \midrule
-    \code{src/so101_model.py} & Joint names and limits, $w_i$, $p_i$, screw axes $S_i$, home pose $M$ \\
-    \code{src/forward_kinematics.py} & \code{forward_kinematics(q)} returns the $4\times4$ pose; \code{forward_kinematics_pose(q)} returns (position, rotation); \code{within_joint_limits(q)} \\
-    \code{tools/derive_poe_from_urdf.py} & Reproduces all model constants from the official URDF \\
-    \code{tests/test_fk.py} & 12 unit tests, including a comparison with MuJoCo \\
-    \code{simulation/validate_fk_mujoco.py} & FK versus MuJoCo over named and random configurations \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-The interface takes the five arm joint angles in radians; a vector of any other length raises a \code{ValueError}, so the gripper angle cannot be passed by mistake.
-
-\begin{lstlisting}[language=Python]
-from src.forward_kinematics import forward_kinematics_pose
-
-position, rotation = forward_kinematics_pose([0.5, -0.4, 0.9, 0.3, -1.2])  # rad
-# position -> [ 0.2549, -0.1098, 0.0550 ] m,  rotation -> 3x3 matrix in SO(3)
-\end{lstlisting}
-
-The matrix exponential is evaluated with the closed-form Rodrigues expression of Section~\ref{sec:fk}, not with a general-purpose \code{expm}; the unit tests confirm that both agree to $10^{-12}$.
-
-\subsection{Validation}\label{sec:valid}
-
-The forward kinematics agrees with the official MuJoCo model to 15~nm in position and \mbox{$6.7\times10^{-8}$~rad} in orientation over 1000 random configurations, and the CAD link dimensions agree with measurements on the physical arm to within 4.6~mm. Three independent checks support this.
-
-\paragraph{Unit tests.} The 12 tests in \code{tests/test_fk.py} all pass:
-
-\begin{table}[htbp]
-  \centering
-  \small
-  \caption{Unit tests of the forward kinematics.}
-  \label{tab:tests}
-  \begin{tabular}{@{}p{0.27\textwidth}p{0.67\textwidth}@{}}
-    \toprule
-    Check & What it verifies \\
-    \midrule
-    Zero pose & FK$(0)$ returns $M$ exactly \\
-    $SO(3)$ and homogeneity & $RR^{\mathsf T}=I$, $\det R=1$, last row $(0,0,0,1)$ for 200 random configurations \\
-    Screw axes & Unit-length $w_i$ and zero pitch ($w_i\cdot v_i=0$) \\
-    Exponential & Closed form equals \code{scipy.linalg.expm} to $10^{-12}$ \\
-    Pure pan & Tool height and distance to the pan axis stay constant \\
-    Pure roll & Tool moves on a circle of radius 7.9~mm about the roll axis \\
-    Planar motion & With pan $=$ roll $=0$ the tool stays in the $x$--$z$ plane \\
-    Shoulder lift & Distance from the lift axis to the tool is independent of $q_2$ \\
-    Interface & Pose and matrix outputs are consistent; a wrong-length input raises \\
-    Joint limits & Helper accepts $q=0$ and rejects a pan of 2.5~rad \\
-    MuJoCo match & 100 random configurations within $10^{-5}$~m and $10^{-5}$~rad \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-\paragraph{Comparison with MuJoCo.} \code{simulation/validate_fk_mujoco.py} sets the joint angles in the official MuJoCo model, runs its kinematics and reads the pose of the \code{gripperframe} site. MuJoCo's world frame coincides with $\{0\}$. Nine named configurations (zero pose, single-joint moves, a folded pose, mixed poses) and 1000 random configurations drawn uniformly inside the joint limits (seed 0) were compared:
-
-\begin{table}[htbp]
-  \centering
-  \small
-  \caption{FK versus MuJoCo. The nine named configurations are within $1.0\times10^{-8}$~m and $4.2\times10^{-8}$~rad.}
-  \label{tab:mujoco}
-  \begin{tabular}{@{}lccc@{}}
-    \toprule
-    Metric (1000 random configurations) & Max & Mean & RMS \\
-    \midrule
-    Position error [m]        & $1.5\times10^{-8}$ & $7.9\times10^{-9}$ & $9.1\times10^{-9}$ \\
-    Orientation error [rad]   & $6.7\times10^{-8}$ & $3.5\times10^{-8}$ & $3.8\times10^{-8}$ \\
+    A & pos  & 3 & $6.87\times10^{-6}$ & free & & D & pos  & 3 & $1.24\times10^{-5}$ & free \\
+    A & pose & 3 & $5.64\times10^{-5}$ & $6.28\times10^{-5}$ & & D & pose & 3 & $6.18\times10^{-5}$ & $3.66\times10^{-5}$ \\
+    B & pos  & 3 & $2.05\times10^{-6}$ & free & & E & pos  & 3 & $2.68\times10^{-6}$ & free \\
+    B & pose & 3 & $5.08\times10^{-5}$ & $1.21\times10^{-4}$ & & E & pose & 3 & $4.61\times10^{-5}$ & $9.73\times10^{-5}$ \\
+    C & pos  & 2 & $9.98\times10^{-5}$ & free & & U & pos  & 200 & $3.62\times10^{-2}$ & not conv. \\
+    C & pose & 4 & $1.88\times10^{-5}$ & $5.55\times10^{-5}$ & & & & & & \\
     \bottomrule
   \end{tabular}
 \end{table}
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.92\textwidth]{figures/fk_validation_errors.png}
-  \caption{Distribution of the FK error against MuJoCo (position in nm, orientation in nrad).}
-  \label{fig:errors}
+  \begin{minipage}[b]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/fk_validation_errors.png}
+    \par\vspace{1pt}{\footnotesize (a) FK vs.\ MuJoCo (1,000 random configs)}
+  \end{minipage}\hfill
+  \begin{minipage}[b]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/ik_validation_errors.png}
+    \par\vspace{1pt}{\footnotesize (b) DLS IK final position errors (A--E, U)}
+  \end{minipage}
+  \caption{Validation error distributions: (a) PoE FK agreement at nanometre/nanoradian precision; (b) all reachable targets A--E lie below the $10^{-4}$~m threshold while unreachable target U cleanly reports non-convergence.}
+  \label{fig:fkik}
 \end{figure}
 
-The residual is at the level of floating-point and URDF angle rounding, so the implementation, the axis signs and the frame definitions are correct. One convention difference had to be handled: MuJoCo's \code{gripperframe} site and the URDF \code{gripper_frame_link} share the same origin but differ by a fixed rotation of $-90^\circ$ about the tool $y$-axis. This offset is constant to $10^{-14}$ over 500 random configurations. The model uses the URDF frame, which is the one LeRobot's own kinematics targets, and the validation script compensates the offset and also prints the raw $90^\circ$ difference.
+\section{Joint-Limit and Singularity Handling}
 
-\paragraph{Comparison with the physical arm.} Because MuJoCo and the model both derive from the same CAD numbers, the comparison above does not show that the real arm matches the CAD. The link dimensions were therefore measured on the arm and compared with the model:
+\textbf{Active joint limits.} Hardware calibration ranges stored in the STS3215 EEPROM differ slightly from the URDF (e.g.\ \code{miqi\_bot} allows $[-119.7^\circ,119.7^\circ]$ on pan and $[-109.1^\circ,109.1^\circ]$ on wrist flex, while elbow is $[-97.3^\circ,97.3^\circ]$). At runtime, planners intersect URDF bounds with calibrated limits and pass them explicitly via \code{inverse\_kinematics(..., joint\_limits=...)} so solutions never command unreachable hardware stops. For Teach-and-Repeat vertical strokes (\code{\_solve\_vertical\_ik\_step} in \code{src/pick\_place.py}), an active-set projection drops saturated joints from the Jacobian update when their step would push further into a bound, while enforcing a $0.003$~rad ($0.17^\circ$) inset margin so $C^2$ cubic-spline interpolation cannot overshoot limits between knots. A linear soft-barrier taper over the outer $0.10$~rad ($5.7^\circ$) scales nullspace pitch-preserving motion smoothly to zero, avoiding acceleration spikes. Minor encoder jitter ($\le 1.5^\circ$) at recorded boundary points is gently clamped to $[q_{\min}+10^{-3},\,q_{\max}-10^{-3}]$, while \code{SafetyManager} rejects genuinely out-of-range trajectories pre-flight. In \code{RRTStarPlanner}~\cite{karaman2011}, a joint-limit proximity cost biases paths away from hard stops.
 
-\begin{table}[htbp]
-  \centering
-  \small
-  \caption{Link dimensions: CAD model versus measurement on the arm.}
-  \label{tab:measured}
-  \begin{tabular}{@{}lccc@{}}
-    \toprule
-    Dimension & CAD [mm] & Measured [mm] & Difference [mm] \\
-    \midrule
-    Pan axis $\to$ lift axis, forward          & 30.4  & 35    & $+4.6$ \\
-    Pan axis $\to$ lift axis, up               & 54.2  & 55    & $+0.8$ \\
-    Upper arm (lift $\to$ elbow axis)          & 116.0 & 114.0 & $-2.0$ \\
-    Forearm (elbow $\to$ wrist-flex axis)      & 135.0 & 139.0 & $+4.0$ \\
-    Wrist (wrist-flex $\to$ roll axis)         & 63.7  & 64    & $+0.3$ \\
-    Roll axis $\to$ tool point                 & 98.4  & 99    & $+0.6$ \\
-    \bottomrule
-  \end{tabular}
-\end{table}
+\textbf{Singularity handling.} \code{src/jacobian.py} monitors singularity proximity via the smallest singular value $\sigma_{\min}(J_{\text{pos}})$ and Yoshikawa manipulability $w(q)=\sqrt{\det(J_{\text{pos}}J_{\text{pos}}^{\mathsf{T}})}$. At a nominal working pose, $\sigma_{\min}=0.0833$; when fully stretched near the workspace dome boundary, it drops $5.8\times$ to $\sigma_{\min}=0.0144$. Singularity-induced velocity spikes are suppressed through four complementary mechanisms: (i)~DLS regularization ($\lambda=0.01$) bounding the inverted gain at $\le 1/(2\lambda)=50$; (ii)~the per-iteration step cap ($\|\Delta q\|\le 0.2$~rad); (iii)~continuity enforcement (\code{max\_joint\_step}$=3^\circ$) along dense Cartesian paths such as the figure-eight; and (iv)~an optional inverse-$\sigma_{\min}$ cost term in RRT* so global transits steer clear of ill-conditioned configurations.
 
-All differences are within 5~mm. The 4.6~mm difference of the first row is consistent with a straight-line horizontal measurement, which includes the 18.3~mm sideways offset:
-\[ \sqrt{30.4^2+18.3^2}=35.5\ \text{mm}. \]
-The remaining differences of $-2.0$ and $+4.0$~mm are of the size expected from reading the centres of servo horns on printed parts. The CAD values were kept as the nominal model, since a hand measurement is not more accurate than the CAD.
+\section{Cartesian Controller, Trajectory Generation, and Teach \& Repeat}
 
-\subsection{Limitations and discussion}
+\subsection{Supervisory Architecture and Dynamics}
 
-The model is a rigid-body kinematic model of the CAD geometry, accurate to a few millimetres on the real arm. Its main limitations are:
+Feetech STS3215 servos already execute an embedded position PID loop (\code{P=32, I=0, D=32}, \code{Operating\_Mode=0}). To avoid competing low-level PID loops, all Python control in \code{src/} operates as a \textbf{supervisory outer layer} with zero serial or hardware imports. Both \code{MujocoBackend} (\code{simulation/mujoco\_backend.py}) and \code{FeetechBusBackend} (\code{hardware/bus\_interface.py}) satisfy the \code{RobotBackend} protocol injected into \code{RobotController}.
+
 \begin{itemize}
-  \item \textbf{Same-source validation.} The MuJoCo comparison shares its geometry with the model, so it validates the implementation but not the hardware. The physical check in Section~\ref{sec:valid} covers link lengths only; a tool-position check at known table positions remains to be done in the hardware phase.
-  \item \textbf{Not modelled.} Servo backlash, gear compliance, printed-part tolerances and calibration offsets are ignored. An angular error of $0.5^\circ$ at the shoulder-lift joint moves the tool by about 3~mm at the 0.34~m distance between that axis and the tool, which is the same size as the dimension differences in Table~\ref{tab:measured}.
-  \item \textbf{Joint units and limits.} The LeRobot software reports joint values in its own units and calibration. A conversion to radians with the correct sign and zero offset is needed before commanding the arm, and the limits in Table~\ref{tab:joints} come from the simulation model and must be checked against the real arm.
-  \item \textbf{Five degrees of freedom.} Five joints cannot reach an arbitrary pose in $SE(3)$: the reachable tool poses form a five-dimensional set, so the inverse-kinematics phase must treat position and orientation targets accordingly. The gripper jaw is not part of the chain and does not change the tool frame.
-  \item \textbf{Tool frame.} $\{e\}$ is the URDF \code{gripper_frame_link}, placed at the middle of the jaws and 7.9~mm off the roll axis. A different tool point would only change $M$, not the screw axes.
+  \setlength{\itemsep}{1pt}
+  \item \textbf{Rigid-body dynamics (\code{src/dynamics.py}, \code{src/sts3215.py}):} Evaluates $M(q)\ddot{q}+C(q,\dot{q})\dot{q}+G(q)+F(\dot{q})=\tau$ in SI units via MuJoCo CRB/RNE (\code{mj\_fullM}, \code{mj\_rne})~\cite{mujoco} with parallel-axis inertia shifting for payloads attached at \code{gripper\_frame\_link} and smooth Coulomb--viscous friction $F(\dot{q})=f_c\tanh(\dot{q}/v_t)+b\dot{q}$. Feasibility checks compare $|\tau|$ against the voltage-interpolated STS3215-C001 speed-torque envelope ($6.0$--$7.4$~V).
+  \item \textbf{Gravity/friction feedforward (\code{src/compensation.py}):} Converts inverse-dynamics torque demand into bounded \code{Goal\_Position} compliance/friction offsets ($\le 2^\circ$) using empirically fit parameters for \code{miqi\_bot} (\code{config/miqi\_bot.compensation.json}) without injecting unverified raw torque commands.
+  \item \textbf{State estimation (\code{src/state\_estimator.py}, \code{hardware/bulk\_read.py}):} Reads contiguous STS3215 telemetry registers (position, velocity, load, voltage, temperature) across all 6 servos in one \code{GroupSyncRead} packet (mean $2.08$~ms during motion; current polled every 10th tick), feeding an $\alpha$-$\beta$-$\gamma$ velocity-blended filter that flags stale, jumping, or missing frames.
+  \item \textbf{Supervisory feedback \& safety (\code{src/feedback\_controller.py}, \code{src/safety.py}):} Monitors $e_{\text{joint}}=q_{\text{des}}-q_{\text{act}}$ and $e_{\text{cart}}=x_{\text{des}}-\mathrm{FK}(q_{\text{act}})$ with deadband-gated anti-windup trim, velocity preview, and 5-mode fault classification (\code{NORMAL}, temporary disturbance, \code{MOTOR\_SATURATION}, persistent loss, \code{COMM\_FAILURE}). On communication loss, \code{SafetyManager} commands \code{HOLD\_POSITION} (torque preserved) and requires explicit \code{recover()} before resuming.
 \end{itemize}
 
-\section{Jacobian and inverse kinematics}\label{sec:ik}
+\subsection{Trajectory Generation and Continuous Figure-Eight}
 
-\subsection{Geometric Jacobian}
+\code{TrajectoryGenerator} (\code{src/trajectory.py}, \code{src/spline\_timing.py}) turns joint or Cartesian paths into $C^2$ natural cubic splines with quintic time-scaling that satisfy joint position, velocity, acceleration, jerk, Cartesian speed, full-robot 6-capsule collision clearance (\code{src/collision.py}), and dynamic torque bounds. Waypoints are checked for non-adjacent self-collision and table clearance with configurable safety margins.
 
-Differentiating the forward kinematics gives the geometric (point) Jacobian, which maps joint rates to the linear and angular velocity of the tool point expressed in the base frame:
-\begin{equation}
-  \begin{bmatrix}\dot p_e\\ \omega_e\end{bmatrix}
-  = J(q)\,\dot q,
-  \qquad J(q)\in\mathbb{R}^{6\times5}.
-  \label{eq:jacobian}
-\end{equation}
-For revolute joint $i$ the column is
-\begin{equation}
-  J_i(q)=
-  \begin{bmatrix}
-    w_i(q)\times\bigl(p_e(q)-p_i(q)\bigr)\\[2pt]
-    w_i(q)
-  \end{bmatrix},
-  \label{eq:jacobian-column}
-\end{equation}
-where $w_i(q)$ and $p_i(q)$ are the joint axis and a point on it after the preceding joints have moved. The implementation does not build intermediate frames: it carries each axis through the same product of exponentials used for the forward kinematics, so that $w_i(q)=R_{0,i-1}(q)\,w_i$ and $p_i(q)=R_{0,i-1}(q)\,p_i+o_{0,i-1}(q)$.
+For continuous Cartesian tracking (\code{src/figure\_eight.py}), a $180\times108$~mm figure-eight tilted by $30^\circ$ is sampled at 241 knots along a linear phase $u\in[0,1]$. Solving IK sequentially around a closed loop accumulates small nullspace holonomy drift at $u=1$; \code{\_close\_periodic\_ik()} performs up to three seeded relaxation passes distributing $\Delta q = q(1)-q(0)$ across the knot loop so $q(1)=q(0)$ to $<10^{-6}$~rad with max IK residual $0.019$~mm. Fitting a periodic $C^2$ cubic spline and driving $u(t)$ with quintic ramp-in/cruise/ramp-out at $125$~Hz produces seamless, jerk-bounded loops.
 
-Equation~\eqref{eq:jacobian} is the \emph{point} Jacobian: its linear block is the velocity of the tool point. The space Jacobian used in Section~\ref{sec:fk} has linear part $-\omega\times p$ and differs by a position-dependent transform; the point form is the one the controller needs, so it is the one implemented. With five joints the matrix has rank at most five.
+\subsection{Teach-and-Repeat Pick-and-Place}
 
-\subsection{Damped least-squares inverse kinematics}
+The Teach-and-Repeat pipeline (\code{src/teach\_program.py}, \code{src/pick\_place.py}, \code{web/}) assumes an obstacle-free workspace above a configurable floor plane ($z_{\text{floor}}$), recording \code{pick}, \code{drop}, \code{waypoint}, and \code{base} poses (including live gripper opening percentage during free-drive Teach Mode) in JSON files under \code{config/programs/}. For each \code{pick} or \code{drop} target, execution proceeds in three stages:
+\begin{enumerate}
+  \setlength{\itemsep}{1pt}
+  \item \textbf{Clearance pose generation (\code{compute\_above\_pose}):} Marches vertically upward in $\sim 10$~mm steps using active-set nullspace projection to lock gripper pitch and roll (\code{vertical\_pitch\_ik}), falling back cleanly through 6D pose IK, 3D position IK, radial-inward dome IK, and joint-space lift if limits or singularities intervene.
+  \item \textbf{Hybrid floor-safe transit (\code{plan\_floor\_safe\_transit}):} Connects current and clearance poses via the fastest collision-free option: (i)~direct joint-space edge if valid; (ii)~2-segment lifted arch (\code{shoulder\_lift} raised, \code{elbow\_flex} bent) if the straight edge nears the floor; or (iii)~5D RRT* fallback with shortcut smoothing.
+  \item \textbf{Vertical descent/lift (\code{build\_vertical\_path}):} Executes a 6-knot straight-line Cartesian descent (\code{lock\_pitch\_to="end"}) and departure (\code{lock\_pitch\_to="start"}) with a Z-monotone guard that disables spline blending if any sample dips $>0.5$~mm below the segment minimum Z, preventing table pressing or edge tipping. Gripper actuation uses broadcast \code{sync\_write} packets with a $15$~ms \code{Torque\_Enable=0} pulse on opening to clear latched STS3215 overload status bits cleanly.
+\end{enumerate}
 
-The target is either a position $p^\ast\in\mathbb{R}^3$ (orientation free) or a homogeneous pose $T^\ast\in SE(3)$. The error at configuration $q$ is
-\begin{equation}
-  e(q)=
-  \begin{bmatrix}
-    p^\ast-p_e(q)\\
-    \alpha\,\mathrm{Log}\bigl(R^\ast R_e(q)^{\mathsf T}\bigr)
-  \end{bmatrix},
-  \label{eq:ik-error}
-\end{equation}
-where $\mathrm{Log}$ maps a rotation matrix to its rotation vector and $\alpha=0.2$ weights the orientation part; for a position target only the first block is used. The update is the damped least-squares (Levenberg--Marquardt) step
-\begin{equation}
-  \Delta q = J^{\mathsf T}\bigl(JJ^{\mathsf T}+\lambda^2 I\bigr)^{-1} e,
-  \qquad \lambda=0.01,
-  \label{eq:dls}
-\end{equation}
-followed by a cap $\|\Delta q\|\le 0.2$~rad and clipping to the joint limits. Iteration stops when the position error is at most $10^{-4}$~m and, for a pose target, the orientation error at most $10^{-3}$~rad, or after 200 iterations.
+The companion Flask web studio (\code{web/app.py}, \code{web/robot\_service.py}, \code{web/static/viewer3d.js}) streams live telemetry into an interactive WebGL2 CAD viewer displaying all 7 STL bodies (including the moving jaw) and a 3D reachability dome, with buttons for free-drive teaching, tap/hold Cartesian jogging, joint sliders, validation previews, and emergency stops.
 
-Damping keeps the step bounded near singularities, where $JJ^{\mathsf T}$ is ill-conditioned; the price is slower convergence close to the target, which is why the tolerance and the iteration budget are both needed. Because the arm has five degrees of freedom, an arbitrary 6D pose is generally not reachable: pose mode solves the six-dimensional error in the least-squares sense and reports the residual orientation error.
+\section{Simulation and Hardware Results}
 
-\subsection{Implementation}
+\textbf{Stage 1: Automated unit and integration tests.} After repository cleanup, all \textbf{43/43} pytest checks pass across five test suites (\code{test\_fk.py}, \code{test\_ik.py}, \code{test\_trajectory\_and\_controller.py}, \code{test\_teach\_and\_follow.py}, \code{test\_web\_app.py}), verifying PoE FK, Jacobian/IK, trajectory bounds, Modes A--D, vertical zero-dip pick-and-place, overload-safe gripper broadcast writes, and the full Flask API lifecycle.
+
+\textbf{Stage 2: Full-system MuJoCo validation.} Table~\ref{tab:stage2} summarizes \code{simulation/validate\_system.py} (9/9 scenarios passed). Compliant-simulation gravity compensation cuts static holding error by $6.1\times$ ($15.07\to 2.47$~mm), and 5D RRT* clears a sphere obstacle with $17.72$~mm minimum margin in $1.08$~s.
 
 \begin{table}[htbp]
   \centering
-  \small
-  \caption{Files of the Phase~2 implementation.}
-  \label{tab:ikfiles}
-  \begin{tabular}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}
+  \footnotesize
+  \setlength{\tabcolsep}{4.5pt}
+  \caption{Stage~2 full-system MuJoCo validation summary (\code{simulation/validate\_system.py}, 9/9 passed).}
+  \label{tab:stage2}
+  \begin{tabular}{@{}lcl@{}}
     \toprule
-    File & Content \\
+    Scenario & Status & Key quantitative result \\
     \midrule
-    \code{src/jacobian.py} & \code{geometric_jacobian(q)}: $6\times5$ point Jacobian in the base frame \\
-    \code{src/inverse_kinematics.py} & \code{inverse_kinematics(target, q0, ...)}: DLS solver; \code{IKResult} with $q$, convergence flag, iterations and errors \\
-    \code{tests/test_ik.py} & 13 unit tests: Jacobian versus finite differences, five targets in position and pose mode, unreachable target, iteration budget \\
-    \code{simulation/validate_ik_mujoco.py} & IK versus MuJoCo: CSV, summary and error figures in \code{results/} \\
-    \code{tools/plot_ik_cases.py} & One kinematic diagram per IK validation case \\
+    1. Multi-target Modes A \& C & PASS & Cartesian RMS error: $0.57$--$0.79$~mm across 4 targets \\
+    2. 5D RRT* obstacle avoidance & PASS & Min.\ clearance $17.72$~mm; planning time $1.083$~s \\
+    3. Joint-limit boundaries & PASS & Out-of-limits rejected; near-limit margin $1.7^\circ$ \\
+    4. Near-singular stretched pose & PASS & $\sigma_{\min}=0.0144$ (stretched) vs.\ $0.0833$ (nominal) \\
+    5. Payload variations & PASS & $0$~kg: $0.539$~N$\cdot$m; $0.15$~kg: $1.042$~N$\cdot$m; $2.0$~kg rejected \\
+    6. Gravity compensation (compliant) & PASS & Holding error $15.07$~mm $\to$ $2.47$~mm \\
+    7. Mechanical disturbances & PASS & Brief pulse recovered; persistent triggered safe stop \\
+    8. Motor torque saturation & PASS & Classified \code{MOTOR\_SATURATION}; anti-windup frozen \\
+    9. Comm.\ loss \& recovery & PASS & Torque preserved (\code{HOLD\_POSITION}); explicit \code{recover()} OK \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-\begin{lstlisting}[language=Python]
-from src.inverse_kinematics import inverse_kinematics
-
-result = inverse_kinematics(T_target, q0)   # (4,4) pose or (3,) position
-result.q, result.converged, result.iterations
-result.position_error, result.orientation_error
-\end{lstlisting}
-
-\subsection{Validation}\label{sec:ik-valid}
-
-\paragraph{Jacobian.} The analytic Jacobian was compared with central finite differences of the forward kinematics over 500 random configurations inside the joint limits. The largest absolute difference over all entries was $1.9\times10^{-10}$, which is the size expected from the finite-difference truncation; the unit test checks a configuration to $10^{-8}$.
-
-\paragraph{Named targets.} Five targets A--E are defined by joint configurations in \code{tests/test_ik.py}; their Cartesian pose is computed with the forward kinematics, so they are reachable by construction. The IK is started from the same configuration plus a fixed offset $q_0=(0.1,-0.2,0.3,-0.1,0.2)$~rad and solved both as a position target and as a full pose. The achieved pose is read back from the independent MuJoCo model. Table~\ref{tab:ikresults} lists the result; every case converges within four iterations.
+\textbf{Stage 3: Physical hardware vs.\ simulation.} Hardware trials ran on \code{COM10} (\code{miqi\_bot}, $7.6$~V bus, $31$--$33^\circ$C). All 7/7 stepped checks in \code{hardware/validate\_hardware.py} passed: read-only 6-servo telemetry ($6.4$~ms latency), calibration bound check, $2.0$~s position hold ($4.49$~mm error, $0.41^\circ$ joint RMS), $+8^\circ$ single-joint move ($0.47^\circ$ joint RMS, $7.21$~mm Cartesian RMS), static gravity-torque estimation ($[0,\,-0.370,\,-0.448,\,-0.116,\,-0.001]$~N$\cdot$m, $33.4\%$ utilization), Cartesian $+25$~mm moves ($5.90$--$9.12$~mm RMS, returning to $1.30$~mm hold), and 5D RRT* avoidance around a virtual sphere (Figure~\ref{fig:hw_rrt}). Table~\ref{tab:simhw} compares simulation and hardware directly, and Figure~\ref{fig:fig8} shows the physical $180\times108$~mm figure-eight tracking trace.
 
 \begin{table}[htbp]
   \centering
-  \small
-  \caption{IK versus MuJoCo for the five named reachable targets. Tolerances: $10^{-4}$~m and $10^{-3}$~rad.}
-  \label{tab:ikresults}
-  \begin{tabular}{@{}clccr@{}}
+  \footnotesize
+  \setlength{\tabcolsep}{4.5pt}
+  \caption{Comparison of simulation and physical hardware (\code{COM10} / \code{miqi\_bot}) tracking metrics.}
+  \label{tab:simhw}
+  \begin{tabular}{@{}lccccccc@{}}
     \toprule
-    Target & Mode & Iterations & Position error [m] & Orientation error [rad] \\
+    Experiment & Joint RMS & Cart.\ RMS & Max Cart. & Hold err & Min clear. & Peak $\hat{\tau}$ & Comm lat. \\
     \midrule
-    A & position & 3 & $6.87\times10^{-6}$ & free \\
-    A & pose     & 3 & $5.64\times10^{-5}$ & $6.28\times10^{-5}$ \\
-    B & position & 3 & $2.05\times10^{-6}$ & free \\
-    B & pose     & 3 & $5.08\times10^{-5}$ & $1.21\times10^{-4}$ \\
-    C & position & 2 & $9.98\times10^{-5}$ & free \\
-    C & pose     & 4 & $1.88\times10^{-5}$ & $5.55\times10^{-5}$ \\
-    D & position & 3 & $1.24\times10^{-5}$ & free \\
-    D & pose     & 3 & $6.18\times10^{-5}$ & $3.66\times10^{-5}$ \\
-    E & position & 3 & $2.68\times10^{-6}$ & free \\
-    E & pose     & 3 & $4.61\times10^{-5}$ & $9.73\times10^{-5}$ \\
+    Fig-8 Sim (2 loops, $14.30$~s)  & $1.04^\circ$ & $5.81$~mm & $12.90$~mm & $2.15$~mm & $17.72$~mm & $1.120$~N$\cdot$m & $0.50$~ms \\
+    Fig-8 HW  (1 loop, $7.81$~s)    & $0.62^\circ$ & $5.70$~mm & $15.63$~mm & $5.00$~mm & $17.72$~mm & $1.120$~N$\cdot$m & $2.08$~ms \\
+    RRT* Sim  (sphere obstacle)     & ---          & ---       & ---        & ---       & $17.72$~mm & ---               & ---       \\
+    RRT* HW   (virtual sphere)      & $0.27^\circ$ & $3.85$~mm & $9.05$~mm  & ---       & $16.15$~mm & $0.547$~N$\cdot$m & $7.59$~ms \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-\paragraph{Unreachable target.} The point $(0.5,0,0)$~m lies about 3.6~cm outside the workspace. The solver correctly reports no convergence after the 200-iteration budget, with a final position error of $3.62\times10^{-2}$~m; it does not falsely claim success.
+The physical figure-eight achieved $5.70$~mm Cartesian RMS error ($403$~mA peak current, $0.47$~ms estimation latency, $0$ safety interventions, $0$ replans), closely matching simulation ($5.81$~mm) because both are dominated by finite servo bandwidth along the $180\times108$~mm loop, with peak error ($15.63$~mm) occurring during initial acceleration around $t\approx 0.55$~s.
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.95\textwidth]{figures/ik_validation_errors.png}
-  \caption{Final position error for every IK validation case. Blue bars pass; the dashed line is the $10^{-4}$~m tolerance. The unreachable target is shown for comparison.}
-  \label{fig:ikerrors}
+  \includegraphics[width=\textwidth]{figures/figure_eight_hardware.png}
+  \caption{Physical $180\times108$~mm tilted figure-eight on \code{miqi\_bot}: (left) tilted-plane path vs.\ commanded reference; (middle) joint angles (dashed=cmd, solid=estimated); (right) Cartesian error and estimated peak torque ($0$ safety interventions).}
+  \label{fig:fig8}
 \end{figure}
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.95\textwidth]{figures/ik_convergence.png}
-  \caption{Iterations used by the DLS solver for each case. The unreachable target consumes the full 200-iteration budget.}
-  \label{fig:ikiter}
+  \includegraphics[width=0.50\textwidth]{figures/hw_rrt_validation.png}
+  \caption{Stage~3 physical RRT* execution around a virtual sphere obstacle ($16.15$~mm min.\ clearance, $3.85$~mm Cartesian RMS, $8.35$~s plan, $14.48$~s execution).}
+  \label{fig:hw_rrt}
 \end{figure}
 
-\begin{figure}[htbp]
-  \centering
-  \includegraphics[width=\textwidth]{figures/ik_case_A_pose.png}
-  \caption{IK diagram for target A in pose mode, in the style of Figure~\ref{fig:skeleton}: solid black is the IK solution, dashed grey the start configuration $q_0$, the star the target position and the dashed triads the target orientation.}
-  \label{fig:ikcase}
-\end{figure}
+\section{Accuracy, Limitations, Failure Cases, and Improvements}
 
-\begin{figure}[htbp]
-  \centering
-  \includegraphics[width=\textwidth]{figures/ik_case_U_position.png}
-  \caption{The unreachable target U: the solver stops 3.6~cm short of the star after the iteration budget.}
-  \label{fig:ikcaseu}
-\end{figure}
+\textbf{Accuracy breakdown.} Analytic PoE FK and Jacobian agree with MuJoCo and finite differences to $10^{-8}$~m and $2.4\times10^{-10}$, respectively, and MuJoCo closed-loop point-to-point RMS error is $0.57$--$0.79$~mm. On physical hardware, quasi-static hold and slow RRT* errors are $1.3$--$5.0$~mm, while fast $180\times108$~mm dynamic tracking reaches $5.70$~mm RMS. The gap relative to ideal kinematics stems primarily from STS3215 deadband/gearbox backlash, printed-part compliance, and up to $4.6$~mm assembly tolerances (a $0.5^\circ$ error at \code{shoulder\_lift} shifts the tool $\sim 3$~mm at $0.34$~m reach).
 
-\subsection{Discussion}
+\textbf{Limitations.} (i)~\emph{No external metrology:} hardware Cartesian error is computed via FK from motor encoders, so structural deflection under load is unobserved. (ii)~\emph{Uncalibrated motor torque:} per-servo torque constant $K_t$ and gearbox efficiency are uncalibrated; \code{Present\_Load} is a PWM duty proxy, not a calibrated shaft-torque sensor. (iii)~\emph{5-DoF geometry:} arbitrary 6D orientations cannot be tracked exactly. (iv)~\emph{Static sampled collision checking:} edges are validated by discrete sampling against static obstacles rather than continuous swept volumes or live depth data.
 
-The solver is a local method: it converges quickly from the offsets used here, but a different initial configuration can converge to another joint solution or, near a singularity, stall. The smallest singular value of $J$ at the tested configurations is about $0.06$--$0.14$, so damping is essential; a smaller $\lambda$ would converge faster but amplify joint rates near singularities, while a larger $\lambda$ would slow the final approach. Joint-limit clipping can also prevent convergence when the unconstrained step would leave the valid range.
+\textbf{Failure cases encountered and resolved.}
+\begin{itemize}
+  \setlength{\itemsep}{1pt}
+  \item \emph{Gripper Overload latch on drop release:} \code{SO101Follower.configure()} sets servo~6 to \code{Max\_Torque\_Limit=500}, \code{Protection\_Current=250}, \code{Overload\_Torque=25}. Holding a rigid object latches the STS3215 Overload status bit, causing unicast \code{bus.write("Torque\_Limit")} calls to raise \code{ConnectionError} before opening the jaw. Switching to broadcast \code{sync\_write} and pulsing \code{Torque\_Enable=0} for $15$~ms on opening eliminated the failure.
+  \item \emph{Table pressing and joint-limit overshoot on vertical strokes:} Unconstrained cubic-spline blending caused up to $8.5$~mm downward Z dip and small ($0.01$--$0.08^\circ$) limit overshoot near \code{wrist\_flex}. Introducing the active \code{joint\_limits} argument, $0.003$~rad spline headroom, $0.10$~rad soft-barrier taper, and the Z-monotone guard reduced dip to $0.000$~mm and kept every taught stroke smoothly blended ($0.68$--$2.00$~s per stroke).
+  \item \emph{Figure-eight seam jump:} Open-loop IK continuation drifted in nullspace across one loop, creating a discontinuity at $u=1$; adding \code{\_close\_periodic\_ik()} removed the jump entirely.
+  \item \emph{Local IK stalling near workspace dome:} Addressed by warm-starting along continuous paths and cascading through the 5-strategy clearance fallback in \code{compute\_above\_pose()}.
+\end{itemize}
 
-The five-degree-of-freedom structure limits pose targets: a full 6D pose is solved only in the least-squares sense, and the residual orientation error in Table~\ref{tab:ikresults} is the part the arm cannot realize. The validation uses the same CAD geometry as the model, so it verifies the implementation rather than the hardware; on the real arm the calibration offsets and servo compliance discussed in Section~1.6 will dominate the remaining error.
+\textbf{Possible improvements.} Priority upgrades include: (1)~adding an overhead RGB-D or AprilTag camera for direct end-effector feedback, visual servoing, and dynamic obstacle updates; (2)~empirically fitting per-servo $K_t$, backlash, and link stiffness for contact detection and tighter dynamic tracking; (3)~accelerating RRT* edge checks with BVH culling or compiled Cython/Numba kernels for sub-$200$~ms replanning; and (4)~implementing analytical 5-DoF IK for global branch selection.
 
-\begin{thebibliography}{9}
-  \bibitem{lynch} K.~M. Lynch and F.~C. Park, \emph{Modern Robotics: Mechanics, Planning, and Control}, Cambridge University Press, 2017, ch.~3--4 (screw axes, product of exponentials).
-  \bibitem{sorarm} TheRobotStudio, SO-ARM100 repository, \code{Simulation/SO101}: \code{so101_new_calib.urdf}, \code{so101_new_calib.xml} and meshes. \url{https://github.com/TheRobotStudio/SO-ARM100/tree/main/Simulation/SO101}
-  \bibitem{mujoco} E.~Todorov, T.~Erez and Y.~Tassa, ``MuJoCo: A physics engine for model-based control,'' \emph{IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)}, 2012.
-  \bibitem{buss} S.~R. Buss, ``Introduction to Inverse Kinematics with Jacobian Transpose, Pseudoinverse and Damped Least Squares methods,'' University of California, San Diego, 2004.
+\begin{thebibliography}{9}\footnotesize
+  \setlength{\itemsep}{1pt}
+  \bibitem{lynch} K.~M. Lynch and F.~C. Park, \emph{Modern Robotics: Mechanics, Planning, and Control}, Cambridge Univ.\ Press, 2017, ch.~3--4.
+  \bibitem{sorarm} TheRobotStudio, SO-ARM100 (\code{Simulation/SO101}: URDF, MJCF, meshes). \url{https://github.com/TheRobotStudio/SO-ARM100}
+  \bibitem{mujoco} E.~Todorov, T.~Erez, and Y.~Tassa, ``MuJoCo: A physics engine for model-based control,'' \emph{IEEE/RSJ IROS}, 2012.
+  \bibitem{buss} S.~R. Buss, ``Introduction to Inverse Kinematics with Jacobian Transpose, Pseudoinverse and Damped Least Squares methods,'' UC San Diego, 2004.
+  \bibitem{karaman2011} S.~Karaman and E.~Frazzoli, ``Sampling-based algorithms for optimal motion planning,'' \emph{IJRR}, 30(7):846--894, 2011.
 \end{thebibliography}
-
-\nocite{sorarm,mujoco,buss}
 
 \end{document}
