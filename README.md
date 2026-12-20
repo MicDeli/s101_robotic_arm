@@ -1,157 +1,163 @@
-# LeRobot SO-101 – IK-based Cartesian Control
+# LeRobot SO-101 – Kinematic Modelling, IK and Cartesian Control
 
-**Team members:**
-  Palaniappan Apurva,
-  Adrah Michael,
-  Karmacharya Harjit,
+**Team members:** Palaniappan Apurva, Adrah Michael, Karmacharya Harjit
 
+Course project for *Introduction to Robotic Manipulation*: kinematic modelling, inverse kinematics and Cartesian control of a LeRobot SO-101 arm, validated in MuJoCo and demonstrated on the physical robot.
 
-Course project for *Introduction to Robotic Manipulation*: kinematic modelling, inverse kinematics and Cartesian control of a LeRobot SO-101 arm, validated in MuJoCo and demonstrated on hardware.
+## Project description
 
-**Status:**  
-Phase 1 (kinematic model + forward kinematics + validation) complete.  
-Phase 2 (Manipulator Jacobian + DLS inverse kinematics + MuJoCo validation) complete.  
-Phase 3 (trajectory, Cartesian control, hardware scripts) complete; simulation and offline hardware checks pass, real-arm run pending.
+The project builds a complete kinematic and control pipeline for the five-joint SO-101 arm:
+
+- Product-of-Exponentials forward kinematics and geometric Jacobian.
+- Damped least-squares inverse kinematics for position and pose targets.
+- Cartesian trajectory generation with a joint-space quintic blend.
+- A figure-eight demonstration in MuJoCo and on the physical arm.
+- A terminal Cartesian target demo for entering `x y z` coordinates.
+
+**Status:** Phase 1 (kinematic model and validation), Phase 2 (Jacobian and IK) and Phase 3 (trajectory, Cartesian control and hardware demonstration) are complete. The figure-eight has been run on the connected arm; repeated hardware runs are still needed for repeatability analysis.
 
 ## Setup
 
+The simulation requires Python 3.12 or newer. Run all commands from the repository root.
+
 ```bash
-# Python 3.12 (e.g. via Miniforge)
-conda create -n lerobot_ik python=3.12 -y && conda activate lerobot_ik
+conda create -n lerobot_ik python=3.12 -y
+conda activate lerobot_ik
 pip install -r requirements.txt
 ```
 
-The official SO-101 model (URDF, MuJoCo XML, meshes) is included in `models/so101/`
-(source: TheRobotStudio/SO-ARM100, `Simulation/SO101`).
+The official SO-101 model (URDF, MuJoCo XML and meshes) is included in `models/so101/` (source: TheRobotStudio/SO-ARM100).
 
-## Run
-
-```bash
-pytest tests                                   # unit tests (FK, Jacobian, IK, Cartesian controller)
-python simulation/validate_fk_mujoco.py        # FK vs MuJoCo, writes results/
-python simulation/validate_jacobian_fd.py      # Jacobian vs finite differences, writes results/
-python simulation/validate_ik_mujoco.py        # DLS IK vs MuJoCo, writes results/
-python tools/plot_kinematics.py                # kinematic diagram figure
-python tools/plot_ik_cases.py                  # one diagram per IK validation case
-python tools/visualize_ik.py                   # interactive MuJoCo IK viewer
-python tools/visualize_ik.py --base-only       # hold the q = 0 base pose in MuJoCo
-python simulation/mujoco_demo.py               # figure-eight trajectory, writes results/
-python simulation/mujoco_demo.py --viewer      # figure-eight trajectory in MuJoCo viewer
-python simulation/cartesian_target_demo.py      # prompt for x y z, plan and run in MuJoCo
-python simulation/cartesian_target_demo.py --viewer # same, with the MuJoCo viewer
-python tools/derive_poe_from_urdf.py           # re-derive PoE parameters from the URDF
-```
-
-Final demonstration (Phase 3): `simulation/mujoco_demo.py` (figure-eight, `--viewer` for interactive viewing), `simulation/cartesian_target_demo.py`, `hardware/lerobot_demo.py`, `hardware/cartesian_target.py`.
-
-## Hardware
-
-`hardware/lerobot_demo.py` previews, reads back, or runs the figure-eight
-trajectory on the arm:
-
-```bash
-python hardware/lerobot_demo.py --dry-run                              # offline preview
-python hardware/lerobot_demo.py --port COM3 --id hk_robot              # readback only
-python hardware/lerobot_demo.py --port COM3 --id hk_robot --execute    # run the figure-eight
-```
-
-`--execute` asks for confirmation, first moves to the home pose (q = 0) over
-`--home-duration` (2 s by default), then plans the figure-eight around the
-measured home gripper position and streams the 50 Hz joint commands while
-holding the gripper. Use `--duration` to change the figure-eight duration,
-`--yes` to skip the prompt, and `--disable-torque-on-exit` to release the arm
-afterwards.
-
-### IK target sequence on hardware
-
-`hardware/run_ik_targets.py` is the physical-arm counterpart of
-`tools/visualize_ik.py`. It uses the course `so101_utils.py` motor bus and
-loads the calibration from `calibration_files/<id>.json` (`hk_robot` by
-default). It needs the `lerobot` package with serial support; it is not in
-`requirements.txt`, which only covers the simulation.
+For the physical arm, install LeRobot with serial-motor support separately:
 
 ```bash
 pip install "lerobot[serial-motors]"
-python hardware/run_ik_targets.py                                        # dry run
-python hardware/run_ik_targets.py --check --port COM3                    # read only
-python hardware/run_ik_targets.py --home --port COM3                     # move to base pose q=0
-python hardware/run_ik_targets.py --port COM3 --execute                  # move the arm
 ```
 
-`--id` selects `calibration_files/<id>.json`; pass `--calibration-dir` to use
-another directory. `--check` prints the current joint angles and end-effector
-position; `--home` slowly moves to the base pose q = 0 so you can confirm the
-calibration zero before running targets. To compare,
-`python tools/visualize_ik.py --base-only` shows the same base pose in MuJoCo
-with the target markers. The script starts from the measured configuration,
-moves with the `so101_utils.move` linear interpolation over `--duration`
-(2 s per target by default), and skips the unreachable target unless
-`--include-unreachable` is given. The arm holds torque on exit by default; add
-`--disable-torque-on-exit` to release it.
+The hardware scripts also require a connected arm and a calibration file such as `calibration_files/hk_robot.json`.
 
-### Cartesian target input
+## Reproduce the validation results
 
-`src/robot_control.py` provides `plan_cartesian_command(target, start_q)`,
-which accepts either a base-frame position `[x, y, z]` or a homogeneous pose
-`T_desired` and returns a 50 Hz quintic joint trajectory. The terminal helper
-`prompt_and_plan_cartesian_target(start_q)` prints the approximate Cartesian
-workspace limits, validates the entered point, solves IK, and repeats the
-prompt until a reachable target is provided.
+```bash
+pytest tests
+python simulation/validate_fk_mujoco.py
+python simulation/validate_jacobian_fd.py
+python simulation/validate_ik_mujoco.py
+```
 
-Simulation:
+Expected results:
+
+- `pytest tests` reports **32 passed** (12 FK, 13 Jacobian/IK and 7 Cartesian-controller tests).
+- FK agrees with MuJoCo to a maximum of `1.5e-8 m` and `6.7e-8 rad` over 1000 random configurations.
+- The analytic Jacobian differs from central finite differences by at most `2.44e-10`.
+- IK targets A–E converge in 2–4 iterations; the unreachable target U correctly fails after the iteration budget.
+
+Validation data and figures are written under `results/data/` and `results/figures/`.
+
+## Run the MuJoCo simulation
+
+```bash
+python simulation/mujoco_demo.py
+python simulation/mujoco_demo.py --viewer
+```
+
+The default demo plans and runs the tilted figure-eight. It prints the IK residual, joint-limit margins, peak joint speeds and tracking errors, and writes:
+
+- `results/figures/figure_eight_tracking.png`
+
+`--viewer` opens the interactive MuJoCo viewer.
+
+For a single Cartesian target entered in the terminal:
 
 ```bash
 python simulation/cartesian_target_demo.py
 python simulation/cartesian_target_demo.py --viewer
 ```
 
-It prompts for `x y z`, shows the approximate limits, plans the move, runs it
-in MuJoCo, and reports the final position error and `PASS`/`FAIL`.
+The demo prints the approximate workspace limits, prompts for `x y z`, solves IK, runs the quintic move and reports the final position error.
 
-Hardware:
+## Run the final demonstration
+
+### Simulation
+
+```bash
+python simulation/mujoco_demo.py --viewer
+python simulation/cartesian_target_demo.py --viewer
+```
+
+The figure-eight simulation result is approximately:
+
+- 241 Cartesian waypoints and 401 commands over 8 s at 50 Hz.
+- Maximum IK residual `0.020 mm`, largest joint step `2.992°`.
+- RMS tracking error `0.308 mm`, peak error `0.499 mm`, settled endpoint error `0.263 mm`.
+
+### Physical SO-101
+
+Preview, read back, or execute the figure-eight:
+
+```bash
+python hardware/lerobot_demo.py --dry-run
+python hardware/lerobot_demo.py --port COM3 --id hk_robot
+python hardware/lerobot_demo.py --port COM3 --id hk_robot --execute
+```
+
+`--execute` first moves the arm to the home pose (`q = 0`) over `--home-duration` (2 s by default), then plans the figure-eight around the measured home pose and streams 50 Hz commands while holding the gripper. It asks for confirmation before moving; keep the workspace clear and the power switch within reach.
+
+Each hardware run logs measured joint positions at 10 Hz and writes:
+
+- `results/data/figure_eight_tracking_hardware.csv`
+- `results/figures/figure_eight_tracking_hardware.png`
+
+Use `--data-output` and `--plot-output` to change those paths. The connected COM3 run recorded RMS error `16.14 mm`, peak error `26.06 mm`, final endpoint error `14.85 mm`, and a mean vertical offset of about `14.5 mm` below the commanded path.
+
+### Cartesian target on hardware
 
 ```bash
 python hardware/cartesian_target.py --port COM3 --id hk_robot
 ```
 
-This uses the measured joint pose as the start, prompts for `x y z`, streams
-the planned trajectory to the arm while holding the gripper, reads the final
-joint state back, and reports whether the target was reached. Use
-`--reach-position-tol` to change the final tolerance (default 10 mm).
+This reads the current pose, prompts for `x y z`, plans the move, streams it at 50 Hz and reports whether the target was reached. Use `--reach-position-tol` to change the final tolerance (default 10 mm).
 
-## Layout
+### Named IK targets on hardware
 
-| Path | Content |
+```bash
+python hardware/run_ik_targets.py --check --port COM3
+python hardware/run_ik_targets.py --home --port COM3
+python hardware/run_ik_targets.py --port COM3 --execute
+```
+
+The script starts from the measured configuration, moves with `so101_utils.move()` and skips the unreachable target unless `--include-unreachable` is given.
+
+## Main files
+
+| Path | Description |
 |---|---|
-| `src/so101_model.py` | PoE parameters: screw axes, home pose, joint limits |
-| `src/forward_kinematics.py` | `forward_kinematics(q)`, `forward_kinematics_pose(q)`, `joint_frames(q)` |
-| `src/jacobian.py` | `geometric_jacobian(q)` (6×5 point Jacobian `[p_dot; omega]`) |
-| `src/inverse_kinematics.py` | `inverse_kinematics(target, q0, ...)` (DLS), `IKResult` |
-| `src/ik_targets.py` | Shared IK validation targets A-E, unreachable target and tolerances |
-| `simulation/validate_fk_mujoco.py` | FK validation against the MuJoCo model |
-| `simulation/validate_jacobian_fd.py` | Analytic Jacobian versus central finite differences over random configurations |
-| `simulation/validate_ik_mujoco.py` | IK validation against MuJoCo: named reachable targets (position and pose) and an unreachable target |
-| `src/robot_control.py` | Cartesian waypoint/command planning, quintic sampling, target reach check, workspace bounds and terminal target prompt |
-| `src/trajectory.py` | Quintic blend, figure-eight path and joint-path interpolation |
-| `simulation/mujoco_demo.py` | Figure-eight trajectory in MuJoCo (merged demo; `--viewer` for interactive viewing) |
-| `simulation/cartesian_target_demo.py` | Terminal `x y z` prompt, IK plan and MuJoCo execution |
-| `tests/` | FK, Jacobian, IK and Cartesian controller unit tests (`test_fk.py`, `test_ik.py`, `test_robot_control.py`) |
-| `tools/plot_kinematics.py` | Kinematic diagram (`so101_kinematic_diagram.png`) |
-| `tools/plot_ik_cases.py` | One kinematic diagram per IK validation case (`ik_case_*.png`) |
-| `tools/visualize_ik.py` | Interactive MuJoCo viewer for the IK targets |
-| `tools/derive_poe_from_urdf.py` | Re-derive the PoE parameters from the URDF |
-| `hardware/cartesian_target.py` | Accepts cartesian point inputs (x, y, z) and runs the trajectory from current point |
-| `hardware/run_ik_targets.py` | Run the IK target sequence on the physical SO-101 via `so101_utils.py` |
-| `hardware/lerobot_demo.py` | Preview, read back, or home then run the figure-eight trajectory on the physical SO-101 |
-| `so101_utils.py` | Course motor-bus helper: load calibration, configure bus, move/hold |
-| `so101_hardware_template.py` | Minimal physical-arm example (move to base pose and hold) |
-| `calibration_files/` | Saved robot calibration (`hk_robot.json`) |
-| `docs/Technical_report.md` | Frames, PoE, IK, Cartesian control, demos and hardware integration |
-| `results/` | Figures and validation data |
-| `models/so101/` | Official URDF, MuJoCo XML and meshes |
+| `src/so101_model.py` | Joint names, limits, screw axes and home pose |
+| `src/forward_kinematics.py` | Product-of-Exponentials forward kinematics |
+| `src/jacobian.py` | Geometric point Jacobian |
+| `src/inverse_kinematics.py` | Damped least-squares IK solver |
+| `src/ik_targets.py` | Named IK validation targets A–E and unreachable target |
+| `src/trajectory.py` | Quintic blend, figure-eight path and joint interpolation |
+| `src/robot_control.py` | Cartesian command planning, target evaluation, workspace bounds and terminal prompt |
+| `simulation/validate_fk_mujoco.py` | FK validation against MuJoCo |
+| `simulation/validate_jacobian_fd.py` | Jacobian versus finite differences |
+| `simulation/validate_ik_mujoco.py` | IK validation against MuJoCo |
+| `simulation/mujoco_demo.py` | Figure-eight MuJoCo demo (`--viewer` for interactive viewing) |
+| `simulation/cartesian_target_demo.py` | Terminal `x y z` target demo in MuJoCo |
+| `hardware/lerobot_demo.py` | Home-then-figure-eight execution on the physical arm |
+| `hardware/cartesian_target.py` | Terminal `x y z` target execution on the physical arm |
+| `hardware/run_ik_targets.py` | Named IK target sequence on the physical arm |
+| `so101_utils.py` | Calibration loading, motor-bus setup and move/hold helpers |
+| `tests/` | Unit tests for FK, Jacobian, IK and Cartesian control |
+| `tools/` | Kinematic plots, IK visualisation and PoE derivation |
+| `docs/report_latex/report.pdf` | Technical report |
+| `results/` | Generated validation data and figures |
 
 ## Conventions
 
-Metres and radians. Base frame {0}: x forward, y left, z up. End-effector frame = URDF `gripper_frame_link`. Joint order: shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll. See `docs/Technical_report.md`.
-
-IK accepts either a 3D position `(3,)` (orientation free) or a homogeneous pose `(4, 4)` (full 6D, solved in the least-squares sense since the arm has 5 DoF). The solver is damped least squares (`damping = 1e-2`, `orientation_weight = 0.2`) with joint-limit clamping and a `max_step` cap; convergence is checked against `position_tol = 1e-4` m and `orientation_tol = 1e-3` rad.
+- Units: metres and radians.
+- Base frame `{0}`: `x` forward, `y` left, `z` up.
+- End-effector frame: URDF `gripper_frame_link`.
+- Joint order: `shoulder_pan`, `shoulder_lift`, `elbow_flex`, `wrist_flex`, `wrist_roll`.
+- IK accepts a 3D position `(3,)` (orientation free) or a homogeneous pose `(4, 4)` (solved in the least-squares sense because the arm has 5 DoF).
+- The solver uses damped least squares (`damping = 1e-2`, `orientation_weight = 0.2`) with joint-limit clamping and a step cap. Convergence uses `position_tol = 1e-4 m` and `orientation_tol = 1e-3 rad`.

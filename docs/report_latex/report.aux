@@ -3,83 +3,36 @@
 \providecommand\HyField@AuxAddToFields[1]{}
 \providecommand\HyField@AuxAddToCoFields[2]{}
 \@writefile{toc}{\contentsline {section}{\numberline {1}Kinematic model}{1}{section.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {1.1}Robot and coordinate frames}{1}{subsection.1.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces The SO-101 rendered from the CAD meshes at $q=0$: labelled parts, joint numbers and axes, and key dimensions in mm (side view projections; the top view shows the lateral offsets).}}{1}{figure.caption.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Joint axes and limits in the base frame at $q=0$ (from the official URDF).}}{1}{table.caption.1}\protected@file@percent }
 \providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
-\newlabel{fig:labelled}{{1}{1}{The SO-101 rendered from the CAD meshes at $q=0$: labelled parts, joint numbers and axes, and key dimensions in mm (side view projections; the top view shows the lateral offsets)}{figure.caption.1}{}}
-\@writefile{toc}{\contentsline {paragraph}{Frames.}{1}{section*.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Zero configuration.}{2}{section*.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Joints.}{2}{section*.4}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Joint axes and limits of the SO-101 in the base frame at $q=0$ (source: official URDF).}}{2}{table.caption.5}\protected@file@percent }
-\newlabel{tab:joints}{{1}{2}{Joint axes and limits of the SO-101 in the base frame at $q=0$ (source: official URDF)}{table.caption.5}{}}
-\@writefile{toc}{\contentsline {paragraph}{Out-of-plane offset.}{2}{section*.6}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Kinematic skeleton: (a) side view at $q=0$; (b) side view and (c) top view at $q=(0.5,-0.4,0.9,0.3,-1.2)$ rad. Frame triads: $x$ red, $y$ green, $z$ blue.}}{2}{figure.caption.7}\protected@file@percent }
-\newlabel{fig:skeleton}{{2}{2}{Kinematic skeleton: (a) side view at $q=0$; (b) side view and (c) top view at $q=(0.5,-0.4,0.9,0.3,-1.2)$ rad. Frame triads: $x$ red, $y$ green, $z$ blue}{figure.caption.7}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {1.2}Product-of-Exponentials representation}{2}{subsection.1.2}\protected@file@percent }
-\newlabel{sec:poe}{{1.2}{2}{Product-of-Exponentials representation}{subsection.1.2}{}}
-\@writefile{toc}{\contentsline {paragraph}{Screw axes.}{2}{section*.8}\protected@file@percent }
-\citation{lynch}
-\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Screw axes $S_i=(w_i,v_i)$ of the SO-101 in the base frame.}}{3}{table.caption.9}\protected@file@percent }
-\newlabel{tab:screw}{{2}{3}{Screw axes $S_i=(w_i,v_i)$ of the SO-101 in the base frame}{table.caption.9}{}}
-\@writefile{toc}{\contentsline {paragraph}{Home pose.}{3}{section*.10}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{How the parameters were obtained.}{3}{section*.11}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {1.3}Forward kinematics derivation}{3}{subsection.1.3}\protected@file@percent }
-\newlabel{sec:fk}{{1.3}{3}{Forward kinematics derivation}{subsection.1.3}{}}
-\newlabel{eq:poe}{{2}{3}{Forward kinematics derivation}{equation.2}{}}
-\@writefile{toc}{\contentsline {paragraph}{Why this product.}{3}{section*.12}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Matrix exponential of a revolute joint.}{3}{section*.13}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Planar reduction as an analytic check.}{4}{section*.14}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Worked example.}{4}{section*.15}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Link to the Jacobian.}{4}{section*.16}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {1.4}Implementation}{4}{subsection.1.4}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Files of the Phase~1 implementation.}}{4}{table.caption.17}\protected@file@percent }
-\newlabel{tab:files}{{3}{4}{Files of the Phase~1 implementation}{table.caption.17}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {1.5}Validation}{5}{subsection.1.5}\protected@file@percent }
-\newlabel{sec:valid}{{1.5}{5}{Validation}{subsection.1.5}{}}
-\@writefile{toc}{\contentsline {paragraph}{Unit tests.}{5}{section*.18}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces Unit tests of the forward kinematics.}}{5}{table.caption.19}\protected@file@percent }
-\newlabel{tab:tests}{{4}{5}{Unit tests of the forward kinematics}{table.caption.19}{}}
-\@writefile{toc}{\contentsline {paragraph}{Comparison with MuJoCo.}{5}{section*.20}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces FK versus MuJoCo. The nine named configurations are within $1.0\times 10^{-8}$~m and $4.2\times 10^{-8}$~rad.}}{5}{table.caption.21}\protected@file@percent }
-\newlabel{tab:mujoco}{{5}{5}{FK versus MuJoCo. The nine named configurations are within $1.0\times 10^{-8}$~m and $4.2\times 10^{-8}$~rad}{table.caption.21}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Distribution of the FK error against MuJoCo (position in nm, orientation in nrad).}}{5}{figure.caption.22}\protected@file@percent }
-\newlabel{fig:errors}{{3}{5}{Distribution of the FK error against MuJoCo (position in nm, orientation in nrad)}{figure.caption.22}{}}
-\@writefile{toc}{\contentsline {paragraph}{Comparison with the physical arm.}{6}{section*.23}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {6}{\ignorespaces Link dimensions: CAD model versus measurement on the arm.}}{6}{table.caption.24}\protected@file@percent }
-\newlabel{tab:measured}{{6}{6}{Link dimensions: CAD model versus measurement on the arm}{table.caption.24}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {1.6}Limitations and discussion}{6}{subsection.1.6}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {2}Jacobian and inverse kinematics}{7}{section.2}\protected@file@percent }
-\newlabel{sec:ik}{{2}{7}{Jacobian and inverse kinematics}{section.2}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.1}Geometric Jacobian}{7}{subsection.2.1}\protected@file@percent }
-\newlabel{eq:jacobian}{{6}{7}{Geometric Jacobian}{equation.6}{}}
-\newlabel{eq:jacobian-column}{{7}{7}{Geometric Jacobian}{equation.7}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.2}Damped least-squares inverse kinematics}{7}{subsection.2.2}\protected@file@percent }
-\newlabel{eq:ik-error}{{8}{7}{Damped least-squares inverse kinematics}{equation.8}{}}
-\newlabel{eq:dls}{{9}{7}{Damped least-squares inverse kinematics}{equation.9}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {7}{\ignorespaces Files of the Phase~2 implementation.}}{8}{table.caption.25}\protected@file@percent }
-\newlabel{tab:ikfiles}{{7}{8}{Files of the Phase~2 implementation}{table.caption.25}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.3}Implementation}{8}{subsection.2.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.4}Validation}{8}{subsection.2.4}\protected@file@percent }
-\newlabel{sec:ik-valid}{{2.4}{8}{Validation}{subsection.2.4}{}}
-\@writefile{toc}{\contentsline {paragraph}{Jacobian.}{8}{section*.26}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Named targets.}{8}{section*.27}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {8}{\ignorespaces IK versus MuJoCo for the five named reachable targets. Tolerances: $10^{-4}$~m and $10^{-3}$~rad.}}{8}{table.caption.28}\protected@file@percent }
-\newlabel{tab:ikresults}{{8}{8}{IK versus MuJoCo for the five named reachable targets. Tolerances: $10^{-4}$~m and $10^{-3}$~rad}{table.caption.28}{}}
+\newlabel{tab:joints}{{1}{1}{Joint axes and limits in the base frame at $q=0$ (from the official URDF)}{table.caption.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {1.1}Product-of-Exponentials formulation}{1}{subsection.1.1}\protected@file@percent }
+\newlabel{eq:poe}{{2}{1}{Product-of-Exponentials formulation}{equation.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces SO-101 kinematic skeleton at $q=0$ (a) and at a sample configuration (b, c). Frame axes: $x$ red, $y$ green, $z$ blue.}}{2}{figure.caption.2}\protected@file@percent }
+\newlabel{fig:skeleton}{{1}{2}{SO-101 kinematic skeleton at $q=0$ (a) and at a sample configuration (b, c). Frame axes: $x$ red, $y$ green, $z$ blue}{figure.caption.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {1.2}Implementation and validation}{2}{subsection.1.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2}Jacobian and inverse kinematics}{2}{section.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.1}Jacobian and damped least-squares solver}{2}{subsection.2.1}\protected@file@percent }
+\newlabel{eq:jacobian}{{4}{2}{Jacobian and damped least-squares solver}{equation.4}{}}
+\newlabel{eq:ik-error}{{5}{3}{Jacobian and damped least-squares solver}{equation.5}{}}
+\newlabel{eq:dls}{{6}{3}{Jacobian and damped least-squares solver}{equation.6}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.2}Validation and limitations}{3}{subsection.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}Cartesian control and hardware demonstration}{3}{section.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Single-target Cartesian command}{3}{subsection.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Figure-eight trajectory and simulation}{3}{subsection.3.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Commanded and MuJoCo figure-eight path projected onto the tilted plane. RMS error 0.308~mm, peak 0.499~mm, settled endpoint 0.263~mm.}}{4}{figure.caption.3}\protected@file@percent }
+\newlabel{fig:figureeight}{{2}{4}{Commanded and MuJoCo figure-eight path projected onto the tilted plane. RMS error 0.308~mm, peak 0.499~mm, settled endpoint 0.263~mm}{figure.caption.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Physical SO-101 run}{4}{subsection.3.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Measured hardware tracking statistics from the COM3 figure-eight run.}}{4}{table.caption.5}\protected@file@percent }
+\newlabel{tab:hardware}{{2}{4}{Measured hardware tracking statistics from the COM3 figure-eight run}{table.caption.5}{}}
 \bibcite{lynch}{1}
-\@writefile{toc}{\contentsline {paragraph}{Unreachable target.}{9}{section*.29}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Final position error for every IK validation case. Blue bars pass; the dashed line is the $10^{-4}$~m tolerance. The unreachable target is shown for comparison.}}{9}{figure.caption.30}\protected@file@percent }
-\newlabel{fig:ikerrors}{{4}{9}{Final position error for every IK validation case. Blue bars pass; the dashed line is the $10^{-4}$~m tolerance. The unreachable target is shown for comparison}{figure.caption.30}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Iterations used by the DLS solver for each case. The unreachable target consumes the full 200-iteration budget.}}{9}{figure.caption.31}\protected@file@percent }
-\newlabel{fig:ikiter}{{5}{9}{Iterations used by the DLS solver for each case. The unreachable target consumes the full 200-iteration budget}{figure.caption.31}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.5}Discussion}{9}{subsection.2.5}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces IK diagram for target A in pose mode, in the style of Figure~\ref {fig:skeleton}: solid black is the IK solution, dashed grey the start configuration $q_0$, the star the target position and the dashed triads the target orientation.}}{10}{figure.caption.32}\protected@file@percent }
-\newlabel{fig:ikcase}{{6}{10}{IK diagram for target A in pose mode, in the style of Figure~\ref {fig:skeleton}: solid black is the IK solution, dashed grey the start configuration $q_0$, the star the target position and the dashed triads the target orientation}{figure.caption.32}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces The unreachable target U: the solver stops 3.6~cm short of the star after the iteration budget.}}{10}{figure.caption.33}\protected@file@percent }
-\newlabel{fig:ikcaseu}{{7}{10}{The unreachable target U: the solver stops 3.6~cm short of the star after the iteration budget}{figure.caption.33}{}}
 \bibcite{sorarm}{2}
 \bibcite{mujoco}{3}
 \bibcite{buss}{4}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Connected-arm figure-eight run on COM3: commanded and measured hardware paths projected onto the tilted plane. RMS error 16.14~mm, peak 26.06~mm at 3.98~s, final endpoint error 14.85~mm.}}{5}{figure.caption.4}\protected@file@percent }
+\newlabel{fig:hardwaretracking}{{3}{5}{Connected-arm figure-eight run on COM3: commanded and measured hardware paths projected onto the tilted plane. RMS error 16.14~mm, peak 26.06~mm at 3.98~s, final endpoint error 14.85~mm}{figure.caption.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}Validation summary and limitations}{5}{subsection.3.4}\protected@file@percent }
 \citation{sorarm}
 \citation{mujoco}
 \citation{buss}
-\gdef \@abspage@last{11}
+\gdef \@abspage@last{6}
