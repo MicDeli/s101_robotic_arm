@@ -50,7 +50,7 @@ def build_figure_eight(start_q, duration):
     """Plan the figure-eight from start_q and sample the 50 Hz command stream."""
     import numpy as np
 
-    from simulation.figure_eight_demo import (
+    from simulation.mujoco_demo import (
         HALF_HEIGHT_M,
         HALF_WIDTH_M,
         MAX_JOINT_STEP_RAD,
@@ -110,8 +110,7 @@ def print_plan_summary(center, joint_plan, residuals, times, commands, duration)
 
 def dry_run(duration: float | None = None) -> None:
     """Build and summarize the model-space commands using the MuJoCo demo settings."""
-    from simulation.figure_eight_demo import DURATION_S
-    from simulation.mujoco_demo import START_Q
+    from simulation.mujoco_demo import DURATION_S, START_Q
 
     duration = DURATION_S if duration is None else duration
     center, joint_plan, residuals, times, commands = build_figure_eight(
@@ -147,7 +146,7 @@ def execute_on_robot(args) -> None:
     import numpy as np
     import so101_utils
 
-    from simulation.figure_eight_demo import DURATION_S
+    from simulation.mujoco_demo import DURATION_S
     from src.forward_kinematics import forward_kinematics
 
     duration = DURATION_S if args.duration is None else args.duration
