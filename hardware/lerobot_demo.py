@@ -12,7 +12,10 @@ sys.path.insert(0, str(ROOT))
 from src.so101_model import JOINT_NAMES  # noqa: E402
 
 COMMAND_HZ = 50.0
+MEASUREMENT_HZ = 10.0
 SETTLE_TIME_S = 0.5
+DEFAULT_PLOT_OUTPUT = ROOT / "results/figures/figure_eight_tracking_hardware.png"
+DEFAULT_DATA_OUTPUT = ROOT / "results/data/figure_eight_tracking_hardware.csv"
 
 
 def open_bus(port: str, robot_id: str, calibration_dir: str | None = None):
@@ -106,6 +109,91 @@ def print_plan_summary(center, joint_plan, residuals, times, commands, duration)
             f"{name:<15}  model limit margin {margin:7.2f} deg"
             f"  peak command speed {speed:7.2f} deg/s"
         )
+
+
+def save_hardware_tracking(
+    commands,
+    measured_q,
+    measured_indices,
+    measured_times,
+    center,
+    plot_output,
+    data_output,
+):
+    """Save the measured hardware path and compare it with the commanded loop."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import numpy as np
+
+    from simulation.mujoco_demo import TILT_RAD
+    from src.forward_kinematics import forward_kinematics
+
+    commanded_positions = np.array(
+        [forward_kinematics(q)[:3, 3] for q in commands]
+    )
+    measured_positions = np.array(
+        [forward_kinematics(q)[:3, 3] for q in measured_q]
+    )
+    indices = np.asarray(measured_indices, dtype=int)
+    times = np.asarray(measured_times, dtype=float)
+    reference = commanded_positions[indices]
+    errors_mm = 1000.0 * np.linalg.norm(measured_positions - reference, axis=1)
+
+    data_output = Path(data_output)
+    data_output.parent.mkdir(parents=True, exist_ok=True)
+    np.savetxt(
+        data_output,
+        np.column_stack(
+            (
+                times,
+                indices,
+                reference,
+                measured_positions,
+                errors_mm,
+            )
+        ),
+        delimiter=",",
+        header=(
+            "time_s,command_index,"
+            "commanded_x_m,commanded_y_m,commanded_z_m,"
+            "measured_x_m,measured_y_m,measured_z_m,error_mm"
+        ),
+        comments="",
+    )
+
+    across_axis = np.array([0.0, np.cos(TILT_RAD), np.sin(TILT_RAD)])
+    center = np.asarray(center, dtype=float)
+    fig, ax = plt.subplots(figsize=(7, 5), layout="constrained")
+    for path, label, style in (
+        (commanded_positions, "Commanded", "-"),
+        (measured_positions, "Hardware", "o-"),
+    ):
+        relative_mm = 1000.0 * (path - center)
+        ax.plot(
+            relative_mm[:, 0],
+            relative_mm @ across_axis,
+            style,
+            label=label,
+            markersize=2.5,
+            linewidth=1.2,
+        )
+    rms_mm = float(np.sqrt(np.mean(errors_mm**2)))
+    peak_mm = float(np.max(errors_mm))
+    ax.set(
+        xlabel="Along base x [mm]",
+        ylabel="Across tilted plane [mm]",
+        title=f"Hardware figure-eight tracking (RMS {rms_mm:.2f} mm, peak {peak_mm:.2f} mm)",
+        aspect="equal",
+    )
+    ax.grid(alpha=0.3)
+    ax.legend()
+
+    plot_output = Path(plot_output)
+    plot_output.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(plot_output, dpi=180)
+    plt.close(fig)
+    return rms_mm, peak_mm, data_output, plot_output
 
 
 def dry_run(duration: float | None = None) -> None:
@@ -204,6 +292,11 @@ def execute_on_robot(args) -> None:
         print_plan_summary(center, joint_plan, residuals, times, commands, duration)
         print("Drawing the figure-eight trajectory ...")
 
+        measurement_stride = max(1, int(round(COMMAND_HZ / MEASUREMENT_HZ)))
+        measured_q = [q_home]
+        measured_indices = [0]
+        measured_times = [0.0]
+
         wall_start = time.perf_counter()
         for index in range(len(commands)):
             target = {
@@ -212,6 +305,12 @@ def execute_on_robot(args) -> None:
             }
             target["gripper"] = float(gripper_home)
             bus.sync_write("Goal_Position", target, normalize=True)
+            if index > 0 and index % measurement_stride == 0:
+                q_measured, _ = read_state(bus)
+                if np.all(np.isfinite(q_measured)):
+                    measured_q.append(q_measured)
+                    measured_indices.append(index)
+                    measured_times.append(time.perf_counter() - wall_start)
             remaining = wall_start + index / COMMAND_HZ - time.perf_counter()
             if remaining > 0.0:
                 time.sleep(remaining)
@@ -220,6 +319,9 @@ def execute_on_robot(args) -> None:
         q_end, gripper_end = read_state(bus)
         if not np.all(np.isfinite(q_end)):
             raise RuntimeError("Final joint state is not finite.")
+        measured_q.append(q_end)
+        measured_indices.append(len(commands) - 1)
+        measured_times.append(time.perf_counter() - wall_start)
         tracking_error = float(np.max(np.abs(q_end - joint_plan[-1])))
         endpoint_error = float(
             np.linalg.norm(forward_kinematics(q_end)[:3, 3] - center)
@@ -228,6 +330,22 @@ def execute_on_robot(args) -> None:
         print(f"Final gripper [0-100]: {gripper_end:.1f}")
         print(f"Final joint tracking error [deg]: {np.degrees(tracking_error):.2f}")
         print(f"Final endpoint error [mm]: {endpoint_error * 1000:.2f}")
+        try:
+            rms_mm, peak_mm, data_path, plot_path = save_hardware_tracking(
+                commands,
+                measured_q,
+                measured_indices,
+                measured_times,
+                center,
+                args.plot_output,
+                args.data_output,
+            )
+            print(f"Hardware RMS tracking error [mm]: {rms_mm:.2f}")
+            print(f"Hardware peak tracking error [mm]: {peak_mm:.2f}")
+            print(f"Saved hardware tracking data to {data_path}")
+            print(f"Saved hardware tracking plot to {plot_path}")
+        except (ImportError, OSError) as error:
+            print(f"WARNING: could not save hardware tracking output: {error}")
         if tracking_error > np.deg2rad(10.0) or endpoint_error > 0.02:
             print(
                 "WARNING: large final error; check the calibration zero, "
@@ -257,6 +375,14 @@ def main() -> None:
     parser.add_argument(
         "--home-duration", type=float, default=2.0,
         help="Seconds to move to the home pose before the figure-eight (default: 2).",
+    )
+    parser.add_argument(
+        "--plot-output", type=Path, default=DEFAULT_PLOT_OUTPUT,
+        help="Hardware tracking plot path (default: results/figures/figure_eight_tracking_hardware.png).",
+    )
+    parser.add_argument(
+        "--data-output", type=Path, default=DEFAULT_DATA_OUTPUT,
+        help="Hardware tracking CSV path (default: results/data/figure_eight_tracking_hardware.csv).",
     )
     parser.add_argument("--yes", action="store_true", help="Skip the start confirmation.")
     parser.add_argument(
