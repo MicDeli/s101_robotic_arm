@@ -1,4 +1,4 @@
-Named reachable targets (from tests/test_ik.py)
+Named reachable targets (from src/ik_targets.py)
 ------------------------------------------------------------------------
 target   mode     status iters  pos err [m]          rot err
 A        position PASS       3    6.870e-06 m             free
