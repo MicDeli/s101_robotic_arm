@@ -1,4 +1,4 @@
-# Technical Report: Kinematic Model, Inverse Kinematics and Cartesian Control of the LeRobot SO-101
+# Technical Report (ROBO_TEAM): Kinematic Model, Inverse Kinematics and Cartesian Control of the LeRobot SO-101
 
 **Team members:** Palaniappan Apurva, Adrah Michael, Karmacharya Harjit
 
