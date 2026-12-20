@@ -248,7 +248,7 @@ result.position_error, result.orientation_error
 
 **Jacobian.** The analytic Jacobian was compared with central finite differences of the forward kinematics over 500 random configurations inside the joint limits (`simulation/validate_jacobian_fd.py`, seed 0, step 10⁻⁶ rad). The largest absolute difference over all entries was 2.4·10⁻¹⁰, the size expected from the finite-difference truncation; the unit test checks one configuration to 10⁻⁸.
 
-**Named targets.** Five targets A–E are defined by joint configurations in `tests/test_ik.py`; their Cartesian pose is computed with the forward kinematics, so they are reachable by construction. The IK is started from the same configuration plus a fixed offset q₀ = (0.1, −0.2, 0.3, −0.1, 0.2) rad and solved both as a position target and as a full pose. The achieved pose is read back from the independent MuJoCo model. Every case converges within four iterations (Table 8).
+**Named targets.** Five targets A–E are defined by joint configurations in `src/ik_targets.py`; their Cartesian pose is computed with the forward kinematics, so they are reachable by construction. The IK is started from the same configuration plus a fixed offset q₀ = (0.1, −0.2, 0.3, −0.1, 0.2) rad and solved both as a position target and as a full pose. The achieved pose is read back from the independent MuJoCo model. Every case converges within four iterations (Table 8).
 
 | Target | Mode | Iterations | Position error \[m\] | Orientation error \[rad\] |
 | --- | --- | --- | --- | --- |
