@@ -18,10 +18,10 @@ def figure_eight(
 ) -> np.ndarray:
     """Sample a tilted figure eight at normalized times in [0, 1]."""
     phase = 2.0 * np.pi * quintic_blend(progress)
-    x = half_width_m * np.sin(phase)
+    y = half_width_m * np.sin(phase)
     across = half_height_m * np.sin(2.0 * phase)
     return center + np.column_stack(
-        (x, across * np.cos(tilt_rad), across * np.sin(tilt_rad))
+        (across * np.cos(tilt_rad), y, across * np.sin(tilt_rad))
     )
 
 
