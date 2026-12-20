@@ -80,6 +80,8 @@ class FeetechBusBackend:
         self._cached_volt = np.full(N_SERVOS, 7.4, dtype=float)
         self._cached_temp = np.full(N_SERVOS, 30.0, dtype=float)
         self._temp_buf = np.full((3, N_SERVOS), 30.0, dtype=float)
+        self._limits_deg = self._compute_calibrated_limits_deg()
+        self._last_gripper_cmd: float | None = None
 
     def connect(self) -> None:
         """Open serial bus and verify motor calibration without moving or changing torque."""
@@ -106,8 +108,7 @@ class FeetechBusBackend:
         self._temp_buf[2] = raw_temp
         return np.median(self._temp_buf, axis=0)
 
-    def calibrated_limits_deg(self) -> np.ndarray:
-        """Return (5, 2) calibrated servo range in LeRobot degrees."""
+    def _compute_calibrated_limits_deg(self) -> np.ndarray:
         bounds = []
         for name in ARM_LIST:
             cal = self.robot.calibration[name]
@@ -118,6 +119,10 @@ class FeetechBusBackend:
                 lo, hi = hi, lo
             bounds.append((lo, hi))
         return np.asarray(bounds, dtype=float)
+
+    def calibrated_limits_deg(self) -> np.ndarray:
+        """Return (5, 2) calibrated servo range in LeRobot degrees."""
+        return self._limits_deg.copy()
 
     def calibrated_limits_rad(self) -> np.ndarray:
         """Return (5, 2) calibrated servo limits converted into model radians."""
@@ -190,7 +195,7 @@ class FeetechBusBackend:
                     self._cached_volt = np.array([volt_raw[n] for n in ALL_LIST], dtype=float) / 10.0
                     self._cached_temp = self._filter_temp(np.array([temp_raw[n] for n in ALL_LIST], dtype=float))
 
-            if (idx == 0 or idx % 5 == 0) and self._current_supported:
+            if (idx == 0 or idx % 10 == 0) and self._current_supported:
                 try:
                     cur_raw = self.bus.sync_read("Present_Current", ALL_LIST, normalize=False, num_retry=1)
                     self._cached_cur = np.array([cur_raw[n] for n in ALL_LIST], dtype=float) * 6.5
@@ -223,13 +228,32 @@ class FeetechBusBackend:
 
     def send_joint_command(self, q_rad: np.ndarray) -> None:
         """Convert model radians to calibrated LeRobot degrees, clamp, and write Goal_Position."""
-        lim_deg = self.calibrated_limits_deg()
-        deg = np.clip(model_radians_to_degrees(q_rad, self.zero_deg, self.sign), lim_deg[:, 0], lim_deg[:, 1])
+        deg = np.clip(model_radians_to_degrees(q_rad, self.zero_deg, self.sign), self._limits_deg[:, 0], self._limits_deg[:, 1])
         self.bus.sync_write("Goal_Position", {n: float(v) for n, v in zip(JOINT_NAMES, deg)}, num_retry=2)
 
-    def set_gripper(self, value: float) -> None:
-        """Command gripper percentage in [0, 100]."""
-        self.bus.sync_write("Goal_Position", {"gripper": float(np.clip(value, 0.0, 100.0))}, num_retry=2)
+    def set_gripper(self, value: float, *, strength_pct: float | None = None) -> None:
+        """Command gripper percentage in [0, 100] with optional torque limit [10, 100]%."""
+        target = float(np.clip(value, 0.0, 100.0))
+        if self._last_gripper_cmd is None or target > self._last_gripper_cmd + 1.0:
+            # Broadcast Torque_Enable=0 on servo 6 alone to clear any latched STS3215 Overload bit.
+            self.bus.sync_write("Torque_Enable", {"gripper": 0}, normalize=False, num_retry=2)
+            time.sleep(0.015)
+        if strength_pct is not None:
+            clamped = float(np.clip(strength_pct, 10.0, 100.0))
+            raw_limit = int(round(500.0 * clamped / 100.0))
+            self.bus.sync_write("Torque_Limit", {"gripper": raw_limit}, normalize=False, num_retry=2)
+        self.bus.sync_write("Goal_Position", {"gripper": target}, num_retry=2)
+        self.bus.sync_write("Torque_Enable", {"gripper": 1}, normalize=False, num_retry=2)
+        self._last_gripper_cmd = target
+
+    def set_teach_mode(self, enabled: bool) -> None:
+        """Toggle 6-servo free-drive teach mode (safely primes Goal_Position on re-engage)."""
+        if enabled:
+            if self.bus.is_connected:
+                self.bus.sync_write("Torque_Enable", dict.fromkeys(ALL_LIST, 0), normalize=False, num_retry=2)
+                self._torque_enabled_cache = False
+        else:
+            self.ensure_torque_enabled()
 
     def set_motion_profile(
         self, acceleration: int | None = None, max_speed_deg_s: float | None = None
@@ -261,10 +285,12 @@ class FeetechBusBackend:
                 self._configured = True
             else:
                 self.set_motion_profile()
-                self.bus.enable_torque(ARM_LIST, num_retry=2)
+                self.bus.sync_write("Torque_Enable", dict.fromkeys(ALL_LIST, 1), normalize=False, num_retry=2)
         self._torque_enabled_cache = True
 
     def is_torque_enabled(self) -> bool:
+        if self._configured and self._torque_enabled_cache:
+            return True
         try:
             torque = self.bus.sync_read("Torque_Enable", ARM_LIST, normalize=False, num_retry=1)
             self._torque_enabled_cache = all(int(torque[n]) == 1 for n in ARM_LIST)

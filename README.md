@@ -42,6 +42,7 @@ python -m hardware.lerobot_demo --port COM10 --id miqi_bot --telemetry     # rea
 python -m hardware.lerobot_demo --port COM10 --id miqi_bot --interactive   # Mode D interactive CLI (XYZ executes directly)
 python -m hardware.figure_eight_hardware --port COM10 --id miqi_bot        # physical figure-eight demo
 python -m hardware.validate_hardware --port COM10 --id miqi_bot            # Stage 3 stepped hardware validation
+python -m web.app --host 127.0.0.1 --port 5000                             # Teach & Follow Flask Web UI (Sim or Hardware)
 ```
 
 ## Modular Software Architecture
@@ -122,7 +123,11 @@ flowchart TD
 | `simulation/validate_system.py` | Stage 2 9-scenario full-system MuJoCo validation suite |
 | `tools/visualize_scene.py` | 3D Matplotlib visualizer for link capsules, obstacles, collision regions, minimum clearance, and planned trajectories |
 | `tools/plot_tracking.py` | 3-panel tracking/dynamics + 3D scene figure generator for figure-eight runs |
-| `tests/` | Unit & integration tests (51 tests across all subsystems) |
+| `src/teach_program.py` | `TaughtPoint`, `TeachProgram`, JSON persistence (`config/programs/`), and floor-only config helper |
+| `src/pick_place.py` | `PickPlaceRunner`: full-workspace top-down approach/retreat (`compute_above_pose`), vertical paths, floor-safe transit |
+| `web/robot_service.py` | Thread-safe `RobotService` bridging `RobotController`/`PickPlaceRunner` to the Flask REST API |
+| `web/app.py` | Flask `create_app()` factory and CLI entry point (`templates/index.html`, `static/style.css`, `static/app.js`) |
+| `tests/` | Unit & integration tests (55 tests across all subsystems, including Teach & Follow and Flask API) |
 
 ## Mathematical Models & Uncalibrated Hardware Parameters
 
@@ -135,7 +140,7 @@ flowchart TD
 ## Validation Results
 
 ### Stage 1: Unit & Integration Tests (`pytest tests -v`)
-- **51/51 passed** covering FK vs. MuJoCo, Jacobian vs. finite differences, DLS IK, decomposed rigid-body dynamics & payload Jacobian-transpose check, capsule/obstacle/swept-trajectory collision detection, deterministic 5D RRT\* obstacle avoidance, 6-servo $\alpha$-$\beta$-$\gamma$ state estimation, 5-mode feedback classification & anti-windup, `SafetyManager` fault/recovery logic, kinematic/torque-bounded trajectory timing & $C^2$ spline waypoint blending, and end-to-end `RobotController` Modes A–D.
+- **55/55 passed** covering FK vs. MuJoCo, Jacobian vs. finite differences, DLS IK, decomposed rigid-body dynamics & payload Jacobian-transpose check, capsule/obstacle/swept-trajectory collision detection, deterministic 5D RRT\* obstacle avoidance, 6-servo $\alpha$-$\beta$-$\gamma$ state estimation, 5-mode feedback classification & anti-windup, `SafetyManager` fault/recovery logic, kinematic/torque-bounded trajectory timing & $C^2$ spline waypoint blending, end-to-end `RobotController` Modes A–D, Teach & Follow pick-and-place across opposite sides of the workspace, and the Flask web API lifecycle.
 
 ### Stage 2: MuJoCo Full-System Simulation (`results/data/sim_validation_summary.json`)
 - **9/9 scenarios passed:**

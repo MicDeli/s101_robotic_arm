@@ -18,7 +18,7 @@ from .collision import CollisionChecker
 from .config import SafetyConfig
 from .dynamics import SO101Dynamics, TorqueFeasibilityResult
 from .feedback_controller import FeedbackResponse, TrackingStatus
-from .forward_kinematics import forward_kinematics_pose
+from .forward_kinematics import forward_kinematics_positions
 from .so101_model import JOINT_LIMITS
 from .state_estimator import RobotState
 
@@ -143,11 +143,19 @@ class SafetyManager:
         if peak_acc > self.config.max_joint_acc_rad_s2 + 1e-6:
             reasons.append(f"Joint acceleration {peak_acc:.2f} rad/s^2 exceeds limit {self.config.max_joint_acc_rad_s2:.2f}.")
 
-        for idx, q in enumerate(trajectory.positions):
-            ok, msg = self.check_workspace_point(forward_kinematics_pose(q)[0])
-            if not ok:
-                reasons.append(f"Waypoint {idx}: {msg}")
-                break
+        pts = forward_kinematics_positions(trajectory.positions)
+        if not np.all(np.isfinite(pts)):
+            bad_idx = int(np.flatnonzero(~np.all(np.isfinite(pts), axis=1))[0])
+            _, msg = self.check_workspace_point(pts[bad_idx])
+            reasons.append(f"Waypoint {bad_idx}: {msg}")
+        else:
+            below = np.flatnonzero(pts[:, 2] < self.config.workspace_z_min_m)
+            too_far = np.flatnonzero(np.linalg.norm(pts, axis=1) > self.config.workspace_radius_max_m)
+            bad = np.concatenate([below, too_far])
+            if bad.size:
+                bad_idx = int(np.min(bad))
+                _, msg = self.check_workspace_point(pts[bad_idx])
+                reasons.append(f"Waypoint {bad_idx}: {msg}")
 
         col_rep = self.collision.check_trajectory(trajectory.positions)
         if col_rep.in_collision or col_rep.min_clearance_m < self.config.min_clearance_m:

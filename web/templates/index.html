@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SO-101 Teach &amp; Follow Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:opsz,wght@14..32,400..600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Compact Top Control Strip -->
+    <div class="draft-row rule-bottom">
+      <div class="gutter gutter-l gutter-hatch" aria-hidden="true"></div>
+      <div class="control-bar">
+        <div class="conn-group">
+          <span class="status-dot" id="statusDot"></span>
+          <span class="tag tag-grey" id="modeBadge">DISCONNECTED</span>
+          <span class="tag tag-sky hidden" id="teachBadge">TEACH FREE-DRIVE</span>
+          <span class="tag tag-pink hidden" id="faultBadge">FAULT LOCK</span>
+          <select id="modeSelect" aria-label="Mode">
+            <option value="sim">MuJoCo Sim</option>
+            <option value="hardware">Physical Hardware</option>
+          </select>
+          <input id="portInput" class="conn-port" type="text" value="COM10" size="7" placeholder="COM10" aria-label="Serial Port">
+          <input id="idInput" class="conn-id" type="text" value="miqi_bot" size="9" placeholder="miqi_bot" aria-label="Robot ID">
+          <button id="btnConnect" class="btn btn-primary">Connect</button>
+          <button id="btnDisconnect" class="btn hidden">Disconnect</button>
+          <button id="btnTeach" class="btn teach-btn" disabled>Teach Mode: OFF</button>
+        </div>
+
+        <div class="safety-group">
+          <button id="btnStop" class="btn btn-sm" disabled>STOP</button>
+          <button id="btnEstop" class="btn btn-sm btn-estop" disabled><i class="estop-dot" aria-hidden="true"></i>E-STOP</button>
+          <button id="btnRecover" class="btn btn-sm hidden">Recover</button>
+        </div>
+      </div>
+      <div class="gutter gutter-r gutter-hatch" aria-hidden="true"></div>
+    </div>
+
+    <!-- Single-Page 3-Column Workspace -->
+    <div class="draft-row workspace-row">
+      <div class="gutter gutter-l gutter-hatch" aria-hidden="true"></div>
+      <main class="workspace-sheet">
+        <!-- Column 1: Live 3D WebGL Viewport + Telemetry -->
+        <section class="col-viz">
+          <div class="code-window">
+            <div class="code-window-bar">
+              <div class="code-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+              <div class="code-tabs">
+                <span class="code-tab code-tab-active">so101_viewer.webgl2</span>
+                <span class="code-tab">config_dome.mesh</span>
+              </div>
+              <span class="task-pill" id="taskLabel">Idle</span>
+            </div>
+
+            <div class="viewer-toolbar">
+              <div class="btn-row wrap">
+                <button class="btn-filter-dark cam-btn active" data-view="iso">3D Iso</button>
+                <button class="btn-filter-dark cam-btn" data-view="side">Side</button>
+                <button class="btn-filter-dark cam-btn" data-view="top">Top</button>
+                <button class="btn-filter-dark cam-btn" data-view="front">Front</button>
+                <button class="btn-filter-dark cam-btn" data-view="gripper">Gripper Zoom</button>
+              </div>
+              <div class="view-toggles">
+                <label><input type="checkbox" id="chkDome"> 3D Dome</label>
+                <label><input type="checkbox" id="chkLabels"> Link Labels</label>
+                <label><input type="checkbox" id="chkAxes" checked> TCP Axes</label>
+              </div>
+            </div>
+
+            <div class="viewport3d">
+              <canvas id="canvas3d"></canvas>
+              <canvas id="canvasHud"></canvas>
+              <div id="loading3d" class="loading3d">Initializing 3D WebGL viewer…</div>
+              <div class="cam-hint">Drag: Orbit · Right/Shift-Drag: Pan · Scroll: Zoom</div>
+            </div>
+          </div>
+
+          <div class="telemetry-card">
+            <div class="legend">
+              <span><i class="sw jaw"></i>Moving Jaw</span>
+              <span><i class="sw grip"></i>Fixed Gripper</span>
+              <span><i class="sw dome"></i>3D Config Dome</span>
+              <span><i class="sw pick"></i>Pick</span>
+              <span><i class="sw drop"></i>Drop</span>
+              <span><i class="sw wp"></i>Waypoint</span>
+              <span><i class="sw base"></i>Base</span>
+            </div>
+
+            <div class="telemetry-grid">
+              <div class="stat"><span>EE XYZ [mm]</span><strong id="telXyz">—</strong></div>
+              <div class="stat"><span>Gripper</span><strong id="telGrip">—</strong></div>
+              <div class="stat"><span>Voltage</span><strong id="telVolt">—</strong></div>
+              <div class="stat"><span>Max Temp</span><strong id="telTemp">—</strong></div>
+              <div class="stat"><span>Peak Cur</span><strong id="telCur">—</strong></div>
+              <div class="stat"><span>Comm Latency</span><strong id="telLat">—</strong></div>
+            </div>
+
+            <div class="joints-strip" id="jointsReadout"></div>
+          </div>
+        </section>
+
+        <!-- Column 2: Teach & Record Point + Direct Control -->
+        <section class="feature-card col-teach">
+          <div class="card-head">
+            <svg class="iso-icon" viewBox="0 0 80 40" fill="none" stroke="#030712" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true">
+              <path d="M40 6L70 21L40 36L10 21Z"/>
+              <path d="M40 12L58 21L40 30L22 21Z" stroke-dasharray="2.5 2"/>
+              <circle cx="40" cy="21" r="2.5" fill="#f6339a" stroke="none"/>
+              <path d="M40 2V16"/>
+            </svg>
+            <h2>Teach &amp; Record Point</h2>
+          </div>
+
+          <div class="form-grid">
+            <label class="span2">Label <input id="ptName" type="text" placeholder="Auto (Pick 1 / Drop 1)"></label>
+            <label>Grip Target (%) <input id="ptGrip" type="number" min="0" max="100" step="1" value="18"></label>
+            <label>Grip Strength (%) <input id="ptStrength" type="number" min="10" max="100" step="5" value="60"></label>
+            <label>Open Width (%) <input id="ptOpen" type="number" min="0" max="100" step="1" value="85"></label>
+            <label>Top Clearance (mm) <input id="ptClearance" type="number" min="15" max="250" step="5" value="70"></label>
+            <label class="span2">Dwell (s) <input id="ptDwell" type="number" min="0" max="5" step="0.1" value="0.4"></label>
+          </div>
+
+          <div class="feature-stage">
+            <div class="btn-row wrap">
+              <button id="btnRecPick" class="btn btn-record" disabled><i class="marker-dot pick" aria-hidden="true"></i>Record PICK</button>
+              <button id="btnRecDrop" class="btn btn-record" disabled><i class="marker-dot drop" aria-hidden="true"></i>Record DROP</button>
+              <button id="btnRecWp" class="btn btn-record" disabled><i class="marker-dot wp" aria-hidden="true"></i>Waypoint</button>
+              <button id="btnSetBase" class="btn btn-record" disabled><i class="marker-dot base" aria-hidden="true"></i>Set Base Here</button>
+            </div>
+          </div>
+
+          <hr class="card-divider">
+
+          <div class="card-head">
+            <svg class="iso-icon" viewBox="0 0 80 40" fill="none" stroke="#030712" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true">
+              <path d="M40 4L68 18L40 32L12 18Z"/>
+              <path d="M12 24L40 38L68 24" stroke-dasharray="2.5 2"/>
+              <path d="M22 13L40 22L58 13"/>
+            </svg>
+            <h2>Direct Control</h2>
+          </div>
+
+          <div id="jointSliders" class="sliders"></div>
+          <div class="btn-row">
+            <button id="btnMoveJoints" class="btn btn-primary btn-grow" disabled>Move to Sliders</button>
+            <button id="btnSyncSliders" class="btn" disabled>Sync Current</button>
+          </div>
+
+          <hr class="card-divider">
+
+          <div class="grip-row">
+            <div class="grip-label-row">
+              <span>Gripper Test</span>
+              <strong id="gripSliderVal">85%</strong>
+            </div>
+            <input id="gripSlider" type="range" min="0" max="100" value="85" aria-label="Gripper Test">
+            <div class="btn-row wrap">
+              <button id="btnGripApply" class="btn btn-sm" disabled>Set Gripper</button>
+              <button id="btnGripOpen" class="btn btn-sm" disabled>Open</button>
+              <button id="btnGripClose" class="btn btn-sm" disabled>Grip</button>
+            </div>
+          </div>
+
+          <hr class="card-divider">
+
+          <div class="xyz-block">
+            <div class="xyz-inputs">
+              <input id="cmdX" type="number" step="5" placeholder="X mm" aria-label="Target X mm">
+              <input id="cmdY" type="number" step="5" placeholder="Y mm" aria-label="Target Y mm">
+              <input id="cmdZ" type="number" step="5" placeholder="Z mm" aria-label="Target Z mm">
+              <button id="btnMoveXyz" class="btn btn-sm" disabled>Go XYZ</button>
+            </div>
+            <div class="jog-grid">
+              <button class="btn-filter jog" data-d="15,0,0" disabled>+X</button>
+              <button class="btn-filter jog" data-d="-15,0,0" disabled>-X</button>
+              <button class="btn-filter jog" data-d="0,15,0" disabled>+Y</button>
+              <button class="btn-filter jog" data-d="0,-15,0" disabled>-Y</button>
+              <button class="btn-filter jog" data-d="0,0,15" disabled>+Z</button>
+              <button class="btn-filter jog" data-d="0,0,-15" disabled>-Z</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Column 3: Sequence & Follow + Activity Console -->
+        <section class="feature-card col-seq">
+          <div class="card-head">
+            <svg class="iso-icon" viewBox="0 0 80 40" fill="none" stroke="#030712" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true">
+              <path d="M8 22L28 12L48 22L28 32Z"/>
+              <path d="M32 18L52 8L72 18L52 28Z" stroke-dasharray="2.5 2"/>
+              <path d="M28 22C36 14 44 14 52 18" stroke="#e12afb"/>
+              <circle cx="28" cy="22" r="2" fill="#00a6f4" stroke="none"/>
+              <circle cx="52" cy="18" r="2" fill="#f6339a" stroke="none"/>
+            </svg>
+            <h2>Sequence &amp; Follow</h2>
+          </div>
+
+          <div class="form-grid">
+            <label class="span2">Program Name <input id="progName" type="text" value="default_pick_place"></label>
+            <label>Speed Scale <input id="progSpeed" type="number" min="0.15" max="1.4" step="0.05" value="0.85"></label>
+            <label>Floor Z (mm) <input id="progFloor" type="number" min="-50" max="100" step="1" value="0"></label>
+            <label>Loops <input id="progLoops" type="number" min="1" max="50" step="1" value="1"></label>
+            <label class="check"><input id="progReturnBase" type="checkbox" checked> Return to Base</label>
+          </div>
+
+          <div class="btn-row save-row">
+            <button id="btnApplySettings" class="btn btn-sm">Apply</button>
+            <button id="btnSaveProg" class="btn btn-sm">Save</button>
+            <select id="loadSelect" class="select-sm" aria-label="Saved programs"></select>
+            <button id="btnLoadProg" class="btn btn-sm">Load</button>
+          </div>
+
+          <div class="points-list" id="pointsList">
+            <div class="empty">No points recorded yet. Move the arm and record a PICK or DROP point.</div>
+          </div>
+
+          <div id="previewBox" class="preview hidden"></div>
+
+          <div class="btn-row">
+            <button id="btnPreview" class="btn btn-sm" disabled>Validate</button>
+            <button id="btnGoBase" class="btn btn-sm" disabled>Go Base</button>
+            <button id="btnRun" class="btn btn-primary btn-grow" disabled>Run Sequence</button>
+          </div>
+
+          <hr class="card-divider">
+
+          <div class="card-head compact">
+            <h2>Activity Console</h2>
+          </div>
+
+          <div class="code-window console-window">
+            <div class="code-window-bar compact">
+              <div class="code-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+              <div class="code-tabs">
+                <span class="code-tab code-tab-active">events.log</span>
+              </div>
+            </div>
+            <div class="code-pane-wrap">
+              <div class="log-box" id="logBox"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+      <div class="gutter gutter-r gutter-hatch" aria-hidden="true"></div>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='viewer3d.js') }}"></script>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

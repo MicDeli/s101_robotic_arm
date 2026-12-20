@@ -82,6 +82,7 @@ class CollisionConfig:
     safety_margin_m: float = 0.015
     table_z_m: float = 0.0
     edge_step_rad: float = 0.05
+    gripper_tip_table_radius_m: float | None = None
     use_mujoco_crosscheck: bool = False
     scene_path: str = str(DEFAULT_SCENE_PATH)
 
@@ -90,6 +91,10 @@ class CollisionConfig:
             raise ValueError("safety_margin_m must be finite and non-negative.")
         if not np.isfinite(self.table_z_m):
             raise ValueError("table_z_m must be finite.")
+        if self.gripper_tip_table_radius_m is not None and (
+            not np.isfinite(self.gripper_tip_table_radius_m) or self.gripper_tip_table_radius_m < 0.0
+        ):
+            raise ValueError("gripper_tip_table_radius_m must be finite and non-negative.")
         _require_positive("edge_step_rad", self.edge_step_rad)
 
 

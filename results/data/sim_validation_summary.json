@@ -2,16 +2,16 @@
   "1_multi_target_modes_a_c": {
     "passed": true,
     "rms_errors_m": [
-      0.0005867815255498418,
-      0.0005680659971553166,
-      0.0007869250411036742,
-      0.0007574526073298564
+      0.0005867815255498422,
+      0.0005681177864479795,
+      0.0007870136308231011,
+      0.0005970700258165681
     ]
   },
   "2_obstacle_avoidance_rrt": {
     "passed": true,
     "min_clearance_mm": 17.72,
-    "planning_time_s": 5.205,
+    "planning_time_s": 1.171,
     "figure": "results\\figures\\sim_rrt_obstacle_avoidance.png"
   },
   "3_joint_limit_boundaries": {

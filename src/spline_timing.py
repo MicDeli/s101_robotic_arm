@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from scipy.interpolate import CubicSpline
 
-from .forward_kinematics import forward_kinematics_pose
+from .forward_kinematics import forward_kinematics_positions
 from .motion_profiles import eval_quintic_spline, quintic_derivatives
 
 if TYPE_CHECKING:
@@ -44,7 +44,7 @@ def time_scale_spline(
                 raise ValueError("Trajectory waypoints exceed configured joint position limits.")
             return None
 
-        cart = np.array([forward_kinematics_pose(qi)[0] for qi in q])
+        cart = forward_kinematics_positions(q)
         ee_speeds = np.linalg.norm(np.diff(cart, axis=0), axis=1) / dt
         peak_ee = float(np.max(ee_speeds)) if len(ee_speeds) else 0.0
         ratio = max(
@@ -70,7 +70,7 @@ def time_scale_spline(
             return None
 
         if gen.collision is not None:
-            col_rep = gen.collision.check_trajectory(q)
+            col_rep = gen.collision.check_trajectory(q, stop_on_margin=True)
             if col_rep.in_collision or col_rep.violates_margin:
                 if strict:
                     raise ValueError(

@@ -147,6 +147,7 @@ class SupervisoryFeedbackController:
         qd_desired: np.ndarray | None = None,
         qdd_desired: np.ndarray | None = None,
         x_desired: np.ndarray | None = None,
+        tau_ff_nm: np.ndarray | None = None,
         holding: bool = False,
         record_history: bool = True,
     ) -> FeedbackResponse:
@@ -184,7 +185,9 @@ class SupervisoryFeedbackController:
 
         ff_offset = np.zeros(N_JOINTS, dtype=float)
         if self.compensation is not None and self.compensation.enabled:
-            _, ff_offset = self.compensation.compute_offset(q_des, qd_desired, qdd_desired)
+            _, ff_offset = self.compensation.compute_offset(
+                q_des, qd_desired, qdd_desired, precomputed_torque_nm=tau_ff_nm
+            )
         if qd_desired is not None and self.config.velocity_preview_s > 0.0:
             qd_arr = np.asarray(qd_desired, dtype=float).reshape(N_JOINTS)
             ff_offset = ff_offset + np.clip(

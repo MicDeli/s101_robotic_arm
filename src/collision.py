@@ -7,11 +7,13 @@ MuJoCo CAD mesh cross-checks.
 """
 from __future__ import annotations
 
+import math
 from typing import Sequence
 
 import numpy as np
 
 from .config import CollisionConfig
+from .forward_kinematics import _EYE3, _HOME_P, _V, _W, _W2
 from .geometry import (
     BoxObstacle,
     CapsuleObstacle,
@@ -24,8 +26,9 @@ from .geometry import (
     segment_box_closest,
     segment_point_closest,
     segment_segment_closest,
+    segment_segment_distance,
 )
-from .so101_model import AXIS_POINTS, HOME_POSE, N_JOINTS, SCREW_AXES
+from .so101_model import AXIS_POINTS, N_JOINTS
 
 __all__ = [
     "ADJACENT_LINK_PAIRS",
@@ -74,34 +77,29 @@ _NON_ADJACENT_PAIRS = tuple(
 )
 _BASE_P1 = np.array([0.015, 0.0, 0.020], dtype=float)
 _BASE_P2 = np.array([0.0388353, 0.0, 0.040], dtype=float)
-_HOME_POS = HOME_POSE[:3, 3].copy()
 
 
 def _fast_segment_endpoints(q: np.ndarray) -> np.ndarray:
     """Return (6, 2, 3) endpoints for the 6 link capsules without 4x4 allocations."""
-    R = np.eye(3, dtype=float)
+    R = _EYE3
     p = np.zeros(3, dtype=float)
-    pts = np.empty((7, 3), dtype=float)
-    pts[0] = 0.0
-    eye3 = np.eye(3, dtype=float)
-    for i in range(N_JOINTS):
-        S = SCREW_AXES[i]
-        wx, wy, wz = float(S[0]), float(S[1]), float(S[2])
-        theta = float(q[i])
-        s, c = float(np.sin(theta)), float(np.cos(theta))
-        omc = 1.0 - c
-        W = np.array([[0.0, -wz, wy], [wz, 0.0, -wx], [-wy, wx, 0.0]], dtype=float)
-        W2 = W @ W
-        R_i = eye3 + s * W + omc * W2
-        p_i = (eye3 * theta + omc * W + (theta - s) * W2) @ S[3:]
-        p = p + R @ p_i
-        R = R @ R_i
-        pts[i + 1] = R @ AXIS_POINTS[i] + p
-    pts[6] = R @ _HOME_POS + p
-
     segs = np.empty((6, 2, 3), dtype=float)
     segs[0, 0], segs[0, 1] = _BASE_P1, _BASE_P2
-    segs[1:, 0], segs[1:, 1] = pts[1:6], pts[2:7]
+    for i in range(N_JOINTS):
+        theta = float(q[i])
+        s, c = math.sin(theta), math.cos(theta)
+        omc = 1.0 - c
+        W = _W[i]
+        W2 = _W2[i]
+        R_i = _EYE3 + s * W + omc * W2
+        p_i = (_EYE3 * theta + omc * W + (theta - s) * W2) @ _V[i]
+        p = p + R @ p_i
+        R = R @ R_i
+        pt = R @ AXIS_POINTS[i] + p
+        segs[i + 1, 0] = pt
+        if i > 0:
+            segs[i, 1] = pt
+    segs[5, 1] = R @ _HOME_P + p
     return segs
 
 
@@ -180,10 +178,18 @@ class CollisionChecker:
             record("self", (a.name, b.name), dist - r_sum, pa, pb)
 
         z_table = self.config.table_z_m
-        for cap in capsules[1:]:
-            pa = cap.p1 if cap.p1[2] <= cap.p2[2] else cap.p2
+        tip_r = self.config.gripper_tip_table_radius_m
+        start_idx = 2 if tip_r is not None else 1
+        for cap in capsules[start_idx:]:
+            if cap.name == "gripper" and tip_r is not None:
+                c1 = (cap.p1[2] - z_table) - cap.radius_m
+                c2 = (cap.p2[2] - z_table) - tip_r
+                pa, clr = (cap.p1, c1) if c1 <= c2 else (cap.p2, c2)
+            else:
+                pa = cap.p1 if cap.p1[2] <= cap.p2[2] else cap.p2
+                clr = (pa[2] - z_table) - cap.radius_m
             pb = np.array([pa[0], pa[1], z_table], dtype=float)
-            record("table", (cap.name, "table"), (pa[2] - z_table) - cap.radius_m, pa.copy(), pb)
+            record("table", (cap.name, "table"), clr, pa.copy(), pb)
 
         for cap in capsules:
             for obs in self._obstacles.values():
@@ -208,8 +214,17 @@ class CollisionChecker:
         segs = _fast_segment_endpoints(q_arr)
         margin, z_table = self.config.safety_margin_m, self.config.table_z_m
 
-        for idx in range(1, 6):
-            if (min(float(segs[idx, 0, 2]), float(segs[idx, 1, 2])) - z_table) - _LINK_RADII_ARR[idx] < margin:
+        tip_r = self.config.gripper_tip_table_radius_m
+        start_idx = 2 if tip_r is not None else 1
+        for idx in range(start_idx, 6):
+            if idx == 5 and tip_r is not None:
+                clr = min(
+                    (float(segs[idx, 0, 2]) - z_table) - _LINK_RADII_ARR[idx],
+                    (float(segs[idx, 1, 2]) - z_table) - tip_r,
+                )
+            else:
+                clr = (min(float(segs[idx, 0, 2]), float(segs[idx, 1, 2])) - z_table) - _LINK_RADII_ARR[idx]
+            if clr < margin:
                 return False
         for obs in self._obstacles.values():
             for idx in range(6):
@@ -217,7 +232,7 @@ class CollisionChecker:
                 if clr < margin:
                     return False
         for i, j, r_sum in _NON_ADJACENT_PAIRS:
-            dist, _, _ = segment_segment_closest(segs[i, 0], segs[i, 1], segs[j, 0], segs[j, 1])
+            dist = segment_segment_distance(segs[i, 0], segs[i, 1], segs[j, 0], segs[j, 1])
             if dist - r_sum < margin:
                 return False
         if self.config.use_mujoco_crosscheck and self.mujoco_contact_check(q_arr)[0]:
@@ -269,14 +284,21 @@ class CollisionChecker:
             raise ValueError(f"Expected trajectory of shape (N, {N_JOINTS}) with N >= 1.")
         if len(arr) == 1:
             return self.check_configuration(arr[0])
-        worst: CollisionReport | None = None
+        step = self.config.edge_step_rad if step_rad is None else step_rad
+        worst = self.check_configuration(arr[0])
+        if worst.in_collision or (stop_on_margin and worst.violates_margin):
+            return worst
         for q_a, q_b in zip(arr[:-1], arr[1:]):
-            rep = self.check_edge(q_a, q_b, step_rad=step_rad, stop_on_margin=stop_on_margin)
-            if worst is None or rep.min_clearance_m < worst.min_clearance_m:
-                worst = rep
-            if rep.in_collision or (stop_on_margin and rep.violates_margin):
-                return rep
-        assert worst is not None
+            diff = q_b - q_a
+            steps = max(1, int(np.ceil(float(np.sum(np.abs(diff))) / step)))
+            for s in _edge_fractions(steps):
+                if s == 0.0:
+                    continue
+                rep = self.check_configuration(q_a + float(s) * diff)
+                if rep.min_clearance_m < worst.min_clearance_m:
+                    worst = rep
+                if rep.in_collision or (stop_on_margin and rep.violates_margin):
+                    return rep
         return worst
 
     def mujoco_contact_check(self, q: np.ndarray) -> tuple[bool, list[tuple[str, str, float]]]:

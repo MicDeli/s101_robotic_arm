@@ -31,7 +31,7 @@ class BulkTelemetryReader:
                 reader.addParam(mid)
             pos, _, load, volt, temp = self.read(reader)
             ref_pos = self._bus.sync_read("Present_Position", list(self._names), normalize=True, num_retry=2)
-            if max(abs(float(pos[n]) - float(ref_pos[n])) for n in self._names) <= 0.15:
+            if max(abs(float(pos[n]) - float(ref_pos[n])) for n in self._names) <= 0.5:
                 self._reader = reader
                 self.active = True
                 return load, volt, temp

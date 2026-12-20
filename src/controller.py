@@ -249,7 +249,7 @@ class RobotController:
         if not use_rrt_fallback:
             return ExecutionResult(False, "mode_c_cartesian", f"Cartesian path rejected: {direct_err}", final_state=state)
 
-        ik = inverse_kinematics(target, state.q_estimated)
+        ik = inverse_kinematics(target, state.q_estimated, joint_limits=self.joint_limits)
         if not ik.converged:
             return ExecutionResult(
                 False,
@@ -257,21 +257,30 @@ class RobotController:
                 f"Direct Cartesian failed ({direct_err}) and IK did not converge (residual {ik.position_error*1000:.2f} mm).",
                 final_state=state,
             )
-        plan = self.planner.plan(state.q_estimated, ik.q, cancel_event=cancel)
-        if not plan.success:
-            return ExecutionResult(
-                False,
-                "mode_c_cartesian",
-                f"Direct Cartesian failed ({direct_err}) and RRT* fallback failed ({plan.reason}).",
-                final_state=state,
-                cancelled=plan.cancelled,
-            )
+        in_lims = bool(
+            np.all(ik.q >= self.joint_limits[:, 0]) and np.all(ik.q <= self.joint_limits[:, 1])
+        )
+        if in_lims and self.collision.is_edge_valid(state.q_estimated, ik.q):
+            fb_path = np.vstack([state.q_estimated, ik.q])
+            fb_mode = "C_cartesian_direct_joint_fallback"
+        else:
+            plan = self.planner.plan(state.q_estimated, ik.q, cancel_event=cancel)
+            if not plan.success:
+                return ExecutionResult(
+                    False,
+                    "mode_c_cartesian",
+                    f"Direct Cartesian failed ({direct_err}) and RRT* fallback failed ({plan.reason}).",
+                    final_state=state,
+                    cancelled=plan.cancelled,
+                )
+            fb_path = plan.path
+            fb_mode = "C_cartesian_rrt_fallback"
         try:
             traj = self.trajectory_gen.from_joint_path(
-                plan.path,
+                fb_path,
                 speed_scale=self._speed_scale,
                 cancel_event=cancel,
-                metadata={"mode": "C_cartesian_rrt_fallback"},
+                metadata={"mode": fb_mode},
             )
         except (InterruptedError, ValueError) as exc:
             return ExecutionResult(False, "mode_c_cartesian", f"RRT* fallback rejected: {exc}", final_state=state)

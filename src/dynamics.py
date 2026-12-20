@@ -88,6 +88,8 @@ class SO101Dynamics:
         self._qadr = np.array(self.model.jnt_qposadr[jnt_ids], dtype=int)
         self._dadr = np.array(self.model.jnt_dofadr[jnt_ids], dtype=int)
         self._armature = self.model.dof_armature[self._dadr].copy()
+        self._tau_buf = np.empty(self.model.nv, dtype=float)
+        self._full_m_buf = np.zeros((self.model.nv, self.model.nv), dtype=float)
 
         # Save unloaded gripper inertial properties to allow exact payload updates.
         self._gripper_body_id = self.model.body("gripper").id
@@ -215,6 +217,31 @@ class SO101Dynamics:
         v_trans = self.config.friction.velocity_transition_rad_s
         return coulomb * np.tanh(qd_arr / v_trans) + viscous * qd_arr
 
+    def _rne_rigid_torque(self, q_arr: np.ndarray, qd_arr: np.ndarray, qdd_arr: np.ndarray) -> np.ndarray:
+        """Compute M(q)qdd + C(q,qd)qd + G(q) in a single MuJoCo RNE pass."""
+        self._set_state(q_arr, qd_arr, qdd_arr)
+        mujoco.mj_fwdPosition(self.model, self.data)
+        mujoco.mj_fwdVelocity(self.model, self.data)
+        mujoco.mj_rne(self.model, self.data, 1, self._tau_buf)
+        return self._tau_buf[self._dadr].copy() + self._armature * qdd_arr
+
+    def total_torque(
+        self,
+        q: np.ndarray,
+        qd: np.ndarray | None = None,
+        qdd: np.ndarray | None = None,
+        *,
+        include_friction: bool = True,
+    ) -> np.ndarray:
+        """Fast total joint torque M(q)qdd + C(q,qd)qd + G(q) [+ F(qd)] via single RNE."""
+        q_arr = self._validate_vec(q, "q")
+        qd_arr = self._validate_vec(qd, "qd", default_zero=True)
+        qdd_arr = self._validate_vec(qdd, "qdd", default_zero=True)
+        total = self._rne_rigid_torque(q_arr, qd_arr, qdd_arr)
+        if include_friction:
+            total = total + self.friction_torque(qd_arr)
+        return total
+
     def inverse_dynamics(
         self,
         q: np.ndarray,
@@ -223,15 +250,32 @@ class SO101Dynamics:
         *,
         include_friction: bool = True,
     ) -> DynamicsBreakdown:
-        """Evaluate M(q) qdd + C(q, qd) qd + G(q) + F(qd) and return each term."""
+        """Evaluate M(q) qdd + C(q, qd) qd + G(q) + F(qd) with a single mj_fwdPosition."""
         q_arr = self._validate_vec(q, "q")
         qd_arr = self._validate_vec(qd, "qd", default_zero=True)
         qdd_arr = self._validate_vec(qdd, "qdd", default_zero=True)
 
-        m = self.mass_matrix(q_arr)
+        # Single position pass shared by CRB inertia, gravity, and Coriolis RNE calls.
+        self._set_state(q_arr)
+        mujoco.mj_fwdPosition(self.model, self.data)
+        mujoco.mj_crb(self.model, self.data)
+        self._full_m_buf.fill(0.0)
+        mujoco.mj_fullM(self.model, self._full_m_buf, self.data.qM)
+        m = self._full_m_buf[np.ix_(self._dadr, self._dadr)]
+        m = 0.5 * (m + m.T)
         inertial = m @ qdd_arr
-        gravity = self.gravity_torque(q_arr)
-        coriolis = self.coriolis_centrifugal(q_arr, qd_arr)
+
+        # Gravity term (qvel = 0, qacc = 0).
+        mujoco.mj_fwdVelocity(self.model, self.data)
+        mujoco.mj_rne(self.model, self.data, 0, self._tau_buf)
+        gravity = self._tau_buf[self._dadr].copy()
+
+        # Coriolis/centrifugal term (qvel = qd, qacc = 0).
+        self.data.qvel[self._dadr] = qd_arr
+        mujoco.mj_fwdVelocity(self.model, self.data)
+        mujoco.mj_rne(self.model, self.data, 1, self._tau_buf)
+        coriolis = self._tau_buf[self._dadr].copy() - gravity
+
         friction = self.friction_torque(qd_arr) if include_friction else np.zeros(N_JOINTS, dtype=float)
         total = inertial + coriolis + gravity + friction
         return DynamicsBreakdown(
@@ -242,20 +286,15 @@ class SO101Dynamics:
             total_nm=total,
         )
 
-    def check_torque_feasibility(
-        self,
-        q: np.ndarray,
-        qd: np.ndarray | None = None,
-        qdd: np.ndarray | None = None,
-        *,
-        include_friction: bool = True,
+    def check_torque_feasibility_from_torque(
+        self, total_nm: np.ndarray, qd: np.ndarray | None = None
     ) -> TorqueFeasibilityResult:
-        """Check whether estimated torque demand fits inside safe STS3215 motor bounds."""
+        """Check precomputed total torque demand against safe STS3215 motor bounds."""
         qd_arr = self._validate_vec(qd, "qd", default_zero=True)
-        breakdown = self.inverse_dynamics(q, qd_arr, qdd, include_friction=include_friction)
+        tau = np.asarray(total_nm, dtype=float)
         avail = self.motor.available_torque(qd_arr)
         safe_limit = self.config.torque_safety_factor * avail
-        abs_tau = np.abs(breakdown.total_nm)
+        abs_tau = np.abs(tau)
 
         with np.errstate(divide="ignore", invalid="ignore"):
             utilization = np.where(safe_limit > 1e-9, abs_tau / safe_limit, np.inf)
@@ -270,7 +309,7 @@ class SO101Dynamics:
         )
         return TorqueFeasibilityResult(
             feasible=len(violating) == 0,
-            estimated_torque_nm=breakdown.total_nm,
+            estimated_torque_nm=tau,
             available_torque_nm=avail,
             safe_limit_nm=safe_limit,
             utilization_ratio=utilization,
@@ -278,6 +317,19 @@ class SO101Dynamics:
             violating_joints=violating,
             exceeds_rated_continuous=exceeds_rated,
         )
+
+    def check_torque_feasibility(
+        self,
+        q: np.ndarray,
+        qd: np.ndarray | None = None,
+        qdd: np.ndarray | None = None,
+        *,
+        include_friction: bool = True,
+    ) -> TorqueFeasibilityResult:
+        """Check whether estimated torque demand fits inside safe STS3215 motor bounds."""
+        qd_arr = self._validate_vec(qd, "qd", default_zero=True)
+        total = self.total_torque(q, qd_arr, qdd, include_friction=include_friction)
+        return self.check_torque_feasibility_from_torque(total, qd_arr)
 
     def telemetry(
         self,
@@ -290,7 +342,7 @@ class SO101Dynamics:
         qd_arr = self._validate_vec(qd, "qd", default_zero=True)
         qdd_arr = self._validate_vec(qdd, "qdd", default_zero=True)
         breakdown = self.inverse_dynamics(q_arr, qd_arr, qdd_arr)
-        feasibility = self.check_torque_feasibility(q_arr, qd_arr, qdd_arr)
+        feasibility = self.check_torque_feasibility_from_torque(breakdown.total_nm, qd_arr)
         return TorqueTelemetry(
             q_rad=q_arr,
             qd_rad_s=qd_arr,

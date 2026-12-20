@@ -1,6 +1,7 @@
 """Geometric obstacle primitives and exact segment distance queries for SO-101 collision checking."""
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -94,33 +95,100 @@ class CollisionReport:
     link_capsules: tuple[LinkCapsule, ...]
 
 
+def segment_segment_distance(
+    p1: np.ndarray, q1: np.ndarray, p2: np.ndarray, q2: np.ndarray
+) -> float:
+    """Return Euclidean distance between two 3D segments using zero-allocation scalar math."""
+    p1x, p1y, p1z = float(p1[0]), float(p1[1]), float(p1[2])
+    p2x, p2y, p2z = float(p2[0]), float(p2[1]), float(p2[2])
+    d1x, d1y, d1z = float(q1[0]) - p1x, float(q1[1]) - p1y, float(q1[2]) - p1z
+    d2x, d2y, d2z = float(q2[0]) - p2x, float(q2[1]) - p2y, float(q2[2]) - p2z
+    rx, ry, rz = p1x - p2x, p1y - p2y, p1z - p2z
+    a = d1x * d1x + d1y * d1y + d1z * d1z
+    e = d2x * d2x + d2y * d2y + d2z * d2z
+    f = d2x * rx + d2y * ry + d2z * rz
+
+    if a <= 1e-12 and e <= 1e-12:
+        return math.sqrt(rx * rx + ry * ry + rz * rz)
+    if a <= 1e-12:
+        s = 0.0
+        t = 0.0 if f <= 0.0 else (1.0 if f >= e else f / e)
+    else:
+        c = d1x * rx + d1y * ry + d1z * rz
+        if e <= 1e-12:
+            t = 0.0
+            s = 0.0 if -c <= 0.0 else (1.0 if -c >= a else -c / a)
+        else:
+            b = d1x * d2x + d1y * d2y + d1z * d2z
+            denom = a * e - b * b
+            if denom > 1e-12:
+                sv = (b * f - c * e) / denom
+                s = 0.0 if sv <= 0.0 else (1.0 if sv >= 1.0 else sv)
+            else:
+                s = 0.0
+            t = (b * s + f) / e
+            if t < 0.0:
+                t = 0.0
+                s = 0.0 if -c <= 0.0 else (1.0 if -c >= a else -c / a)
+            elif t > 1.0:
+                t = 1.0
+                num = b - c
+                s = 0.0 if num <= 0.0 else (1.0 if num >= a else num / a)
+
+    dx = rx + s * d1x - t * d2x
+    dy = ry + s * d1y - t * d2y
+    dz = rz + s * d1z - t * d2z
+    return math.sqrt(dx * dx + dy * dy + dz * dz)
+
+
 def segment_segment_closest(
     p1: np.ndarray, q1: np.ndarray, p2: np.ndarray, q2: np.ndarray
 ) -> tuple[float, np.ndarray, np.ndarray]:
     """Return (distance, closest_on_seg1, closest_on_seg2)."""
-    d1, d2, r = q1 - p1, q2 - p2, p1 - p2
-    a, e, f = float(d1 @ d1), float(d2 @ d2), float(d2 @ r)
+    p1x, p1y, p1z = float(p1[0]), float(p1[1]), float(p1[2])
+    p2x, p2y, p2z = float(p2[0]), float(p2[1]), float(p2[2])
+    d1x, d1y, d1z = float(q1[0]) - p1x, float(q1[1]) - p1y, float(q1[2]) - p1z
+    d2x, d2y, d2z = float(q2[0]) - p2x, float(q2[1]) - p2y, float(q2[2]) - p2z
+    rx, ry, rz = p1x - p2x, p1y - p2y, p1z - p2z
+    a = d1x * d1x + d1y * d1y + d1z * d1z
+    e = d2x * d2x + d2y * d2y + d2z * d2z
+    f = d2x * rx + d2y * ry + d2z * rz
 
     if a <= 1e-12 and e <= 1e-12:
-        return float(np.linalg.norm(r)), p1.copy(), p2.copy()
+        return math.sqrt(rx * rx + ry * ry + rz * rz), p1.copy(), p2.copy()
     if a <= 1e-12:
-        s, t = 0.0, float(np.clip(f / e, 0.0, 1.0))
+        s = 0.0
+        t = 0.0 if f <= 0.0 else (1.0 if f >= e else f / e)
     else:
-        c = float(d1 @ r)
+        c = d1x * rx + d1y * ry + d1z * rz
         if e <= 1e-12:
-            s, t = float(np.clip(-c / a, 0.0, 1.0)), 0.0
+            t = 0.0
+            s = 0.0 if -c <= 0.0 else (1.0 if -c >= a else -c / a)
         else:
-            b = float(d1 @ d2)
+            b = d1x * d2x + d1y * d2y + d1z * d2z
             denom = a * e - b * b
-            s = float(np.clip((b * f - c * e) / denom, 0.0, 1.0)) if denom > 1e-12 else 0.0
+            if denom > 1e-12:
+                sv = (b * f - c * e) / denom
+                s = 0.0 if sv <= 0.0 else (1.0 if sv >= 1.0 else sv)
+            else:
+                s = 0.0
             t = (b * s + f) / e
             if t < 0.0:
-                t, s = 0.0, float(np.clip(-c / a, 0.0, 1.0))
+                t = 0.0
+                s = 0.0 if -c <= 0.0 else (1.0 if -c >= a else -c / a)
             elif t > 1.0:
-                t, s = 1.0, float(np.clip((b - c) / a, 0.0, 1.0))
+                t = 1.0
+                num = b - c
+                s = 0.0 if num <= 0.0 else (1.0 if num >= a else num / a)
 
-    c1, c2 = p1 + s * d1, p2 + t * d2
-    return float(np.linalg.norm(c1 - c2)), c1, c2
+    c1x, c1y, c1z = p1x + s * d1x, p1y + s * d1y, p1z + s * d1z
+    c2x, c2y, c2z = p2x + t * d2x, p2y + t * d2y, p2z + t * d2z
+    dx, dy, dz = c1x - c2x, c1y - c2y, c1z - c2z
+    return (
+        math.sqrt(dx * dx + dy * dy + dz * dz),
+        np.array([c1x, c1y, c1z], dtype=float),
+        np.array([c2x, c2y, c2z], dtype=float),
+    )
 
 
 def segment_point_closest(

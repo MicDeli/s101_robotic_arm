@@ -31,6 +31,7 @@ def inverse_kinematics(
     orientation_weight: float = 0.2,
     max_step: float = 0.2,
     max_iterations: int = 200,
+    joint_limits: np.ndarray | None = None,
 ) -> IKResult:
     """Solve for a base-frame position (3,) or homogeneous pose (4, 4).
 
@@ -68,7 +69,10 @@ def inverse_kinematics(
     if max_iterations < 1:
         raise ValueError("max_iterations must be at least 1.")
 
-    q_min, q_max = JOINT_LIMITS.T
+    limits = JOINT_LIMITS if joint_limits is None else np.asarray(joint_limits, dtype=float)
+    if limits.shape != (N_JOINTS, 2) or not np.all(np.isfinite(limits)) or np.any(limits[:, 0] >= limits[:, 1]):
+        raise ValueError(f"Expected valid joint_limits of shape ({N_JOINTS}, 2).")
+    q_min, q_max = limits.T
     q = np.clip(q0, q_min, q_max)
 
     for iteration in range(max_iterations + 1):

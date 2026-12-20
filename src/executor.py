@@ -83,10 +83,19 @@ def run_trajectory_loop(
             x_des, holding = forward_kinematics_pose(q_des)[0], False
 
         state = last_state = ctrl.read_state()
+        tau_rigid = ctrl.dynamics.total_torque(q_des, qd_des, qdd_des, include_friction=False)
         fb = ctrl.feedback.step(
-            q_des, state, qd_desired=qd_des, qdd_desired=qdd_des, x_desired=x_des, holding=holding
+            q_des,
+            state,
+            qd_desired=qd_des,
+            qdd_desired=qdd_des,
+            x_desired=x_des,
+            tau_ff_nm=tau_rigid,
+            holding=holding,
         )
-        feas = ctrl.dynamics.check_torque_feasibility(q_des, qd_des, qdd_des)
+        feas = ctrl.dynamics.check_torque_feasibility_from_torque(
+            tau_rigid + ctrl.dynamics.friction_torque(qd_des), qd_des
+        )
         decision = ctrl.safety.check_runtime(state, fb, torque_feasibility=feas)
         ctrl.metrics.record_tick(now - t_start, state, fb, clearance_m=decision.clearance_m, torque=feas)
 

@@ -134,20 +134,23 @@ class GravityCompensationFeedforward:
         q_rad: np.ndarray,
         qd_rad_s: np.ndarray | None = None,
         qdd_rad_s2: np.ndarray | None = None,
+        *,
+        precomputed_torque_nm: np.ndarray | None = None,
     ) -> tuple[np.ndarray, np.ndarray]:
         """Return (feedforward_torque_nm, bounded_position_offset_rad)."""
-        if qd_rad_s is None and qdd_rad_s2 is None:
+        qd = (
+            np.zeros(N_JOINTS, dtype=float)
+            if qd_rad_s is None
+            else np.asarray(qd_rad_s, dtype=float)
+        )
+        if precomputed_torque_nm is not None:
+            tau_ff = np.asarray(precomputed_torque_nm, dtype=float)
+        elif qd_rad_s is None and qdd_rad_s2 is None:
             tau_ff = self.dynamics.gravity_torque(q_rad)
-            qd = np.zeros(N_JOINTS, dtype=float)
         else:
-            qd = (
-                np.zeros(N_JOINTS, dtype=float)
-                if qd_rad_s is None
-                else np.asarray(qd_rad_s, dtype=float)
-            )
-            tau_ff = self.dynamics.inverse_dynamics(
+            tau_ff = self.dynamics.total_torque(
                 q_rad, qd, qdd_rad_s2, include_friction=False
-            ).total_nm
+            )
         if not self.enabled or self.profile is None:
             return tau_ff, np.zeros(N_JOINTS, dtype=float)
         return tau_ff, self.profile.position_offset(tau_ff, qd)

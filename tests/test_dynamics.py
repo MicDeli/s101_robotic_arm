@@ -139,3 +139,21 @@ def test_compensation_profile_and_config_roundtrip(tmp_path):
     loaded = RobotSystemConfig.load(cfg_path)
     assert loaded.dynamics.motor_voltage_v == pytest.approx(cfg.dynamics.motor_voltage_v)
     assert loaded.planner.seed == cfg.planner.seed
+
+
+def test_single_rne_total_torque_matches_inverse_dynamics():
+    payload = PayloadConfig(mass_kg=0.15, com_local_m=(0.01, -0.01, 0.02), inertia_diag_kg_m2=(1e-4, 1e-4, 1e-4))
+    for cfg in (DynamicsConfig(), DynamicsConfig(payload=payload)):
+        dyn = SO101Dynamics(cfg)
+        for _ in range(15):
+            q = RNG.uniform(JOINT_LIMITS[:, 0], JOINT_LIMITS[:, 1])
+            qd = RNG.uniform(-2.0, 2.0, size=N_JOINTS)
+            qdd = RNG.uniform(-5.0, 5.0, size=N_JOINTS)
+            for include_friction in (False, True):
+                ref = dyn.inverse_dynamics(q, qd, qdd, include_friction=include_friction).total_nm
+                fast = dyn.total_torque(q, qd, qdd, include_friction=include_friction)
+                assert np.allclose(fast, ref, atol=1e-12)
+                f_ref = dyn.check_torque_feasibility_from_torque(ref, qd)
+                f_fast = dyn.check_torque_feasibility(q, qd, qdd, include_friction=include_friction)
+                assert f_fast.feasible == f_ref.feasible
+                assert np.allclose(f_fast.estimated_torque_nm, f_ref.estimated_torque_nm, atol=1e-12)
