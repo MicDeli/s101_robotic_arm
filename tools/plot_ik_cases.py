@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT))
 
 from src.forward_kinematics import forward_kinematics
 from src.inverse_kinematics import inverse_kinematics
-from tests.test_ik import (
+from src.ik_targets import (
     ORIENTATION_TOL,
     POSITION_TOL,
     Q0_OFFSET,

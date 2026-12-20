@@ -1,6 +1,6 @@
 """View inverse-kinematics solutions in the MuJoCo viewer.
 
-By default this uses the same target set as ``tests/test_ik.py``: the five
+By default this uses the same target set as ``src/ik_targets.py``: the five
 reachable configurations A-E plus the unreachable point U.
 All reachable targets are drawn at once and labelled, and the arm moves
 continuously from one solution to the next without resetting. The unreachable
@@ -14,6 +14,7 @@ Examples
 --------
     python tools/visualize_ik.py                        # validation targets A-E + unreachable
     python tools/visualize_ik.py --mode position        # only position targets, orientation is free
+    python tools/visualize_ik.py --base-only            # hold the q = 0 base pose
     python tools/visualize_ik.py --no-viewer
 """
 from __future__ import annotations
@@ -33,7 +34,7 @@ sys.path.insert(0, str(ROOT))
 from simulation.validate_fk_mujoco import MujocoFK  # noqa: E402
 from src.forward_kinematics import forward_kinematics  # noqa: E402
 from src.inverse_kinematics import inverse_kinematics  # noqa: E402
-from tests.test_ik import REACHABLE_GOALS, UNREACHABLE_TARGET  # noqa: E402
+from src.ik_targets import REACHABLE_GOALS, UNREACHABLE_TARGET  # noqa: E402
 
 TARGET_COLORS = [
     [0.95, 0.25, 0.20, 1.0],
@@ -134,7 +135,7 @@ def print_table(cases: list[Case]) -> None:
 
 
 def show(sim: MujocoFK, cases: list[Case], unreachable: Case,
-         duration: float) -> None:
+         duration: float, base_only: bool = False) -> None:
     import mujoco.viewer
 
     reachable = [c for c in cases if c is not unreachable]
@@ -158,6 +159,12 @@ def show(sim: MujocoFK, cases: list[Case], unreachable: Case,
         set_config(sim, q)
         draw_targets(viewer, targets)
         viewer.sync()
+
+        if base_only:
+            while viewer.is_running():
+                viewer.sync()
+                time.sleep(1.0 / 60.0)
+            return
 
         # Move continuously through the reachable solutions, then the attempt
         # at the unreachable target; the arm never resets to q0.
@@ -188,6 +195,8 @@ def main() -> None:
                     help="animation duration per target in seconds")
     ap.add_argument("--no-viewer", action="store_true",
                     help="solve and print the results without opening the viewer")
+    ap.add_argument("--base-only", action="store_true",
+                    help="show only the q = 0 base pose with the target markers")
     args = ap.parse_args()
 
     q0 = np.zeros(5) if args.q0 is None else np.asarray(args.q0, dtype=float)
@@ -201,7 +210,8 @@ def main() -> None:
     print("(U is the unreachable target; it is shown in red and cannot converge)")
 
     if not args.no_viewer:
-        show(MujocoFK(), reachable, unreachable, args.duration)
+        show(MujocoFK(), reachable, unreachable, args.duration,
+             base_only=args.base_only)
 
 
 if __name__ == "__main__":

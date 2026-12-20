@@ -1,6 +1,6 @@
 """Validate the SO-101 inverse kinematics against the official SO-101 MuJoCo model.
 
-For the named reachable targets from ``tests/test_ik.py`` (A-E, in position and
+For the named reachable targets from ``src/ik_targets.py`` (A-E, in position and
 pose mode) and the unreachable target, the IK is solved in the base frame and
 the achieved pose is read from the independent MuJoCo model. Writes the same
 kind of outputs as ``validate_fk_mujoco.py``.
@@ -28,7 +28,7 @@ from simulation.validate_fk_mujoco import (
 )
 from src.forward_kinematics import within_joint_limits
 from src.inverse_kinematics import inverse_kinematics
-from tests.test_ik import (
+from src.ik_targets import (
     ORIENTATION_TOL,
     POSITION_TOL,
     Q0_OFFSET,
@@ -159,7 +159,7 @@ def main() -> None:
     sim = MujocoFK()
     rows: list[dict] = []
     lines = [
-        "Named reachable targets (from tests/test_ik.py)",
+        "Named reachable targets (from src/ik_targets.py)",
         "-" * 72,
         f"{'target':8s} {'mode':8s} {'status':6s} {'iters':>5s} "
         f"{'pos err [m]':>12s} {'rot err':>16s}",
