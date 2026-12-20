@@ -150,7 +150,10 @@ The script starts from the measured configuration, moves with `so101_utils.move(
 | `so101_utils.py` | Calibration loading, motor-bus setup and move/hold helpers |
 | `tests/` | Unit tests for FK, Jacobian, IK and Cartesian control |
 | `tools/` | Kinematic plots, IK visualisation and PoE derivation |
-| `docs/report_latex/report.pdf` | Technical report |
+| `docs/Technical_report.md` | Technical report source (Markdown) |
+| `docs/technical_report.pdf` | Technical report (6-page PDF) |
+| `docs/report_latex/report.tex` | LaTeX source for the technical report |
+| `docs/report_latex/report.pdf` | Compiled technical report |
 | `results/` | Generated validation data and figures |
 
 ## Conventions
